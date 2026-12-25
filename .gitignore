@@ -1,0 +1,33 @@
+# Local isolated toolchains and caches
+.toolchains/
+
+# Local isolated toolchain scripts
+.scripts/
+
+# Local machine-specific agent rule
+.agents/rules/local-env.md
+
+# Auto-generated local SDK path
+local.properties
+
+# Gradle & build outputs
+.gradle/
+.kotlin/
+build/
+*/build/
+
+# IDE & profiling artifacts
+.idea/
+*.iml
+*.hprof
+
+# Signing keys
+*.keystore
+*.jks
+
+# Built native shared libraries (generated from Go c-shared)
+core/src/main/jniLibs/**/*.so
+
+# OS metadata
+.DS_Store
+Thumbs.db

@@ -1,0 +1,64 @@
+package com.epeius.app.data
+
+import com.epeius.app.data.model.DnsSettings
+import com.epeius.app.data.model.MihomoSettingsState
+import com.epeius.app.data.model.ProxyGroupConfig
+import com.epeius.app.data.model.ProxyNodeConfig
+import com.epeius.app.data.model.ProxyProviderUi
+import com.epeius.app.data.model.RuleProviderUi
+import com.epeius.app.data.model.RuleUi
+import com.epeius.app.ui.navigation.EpeiusRoutes
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ConfigValidatorTest {
+
+    @Test
+    fun validMinimalConfigHasNoIssues() {
+        val report = ConfigValidator.validate(
+            settings = MihomoSettingsState(),
+            customProxies = listOf(ProxyNodeConfig(name = "NodeA", server = "a.example.com", port = 443)),
+            proxyProviders = listOf(ProxyProviderUi(name = "Sub1", vehicleType = "http", url = "https://example.com/sub")),
+            proxyGroups = listOf(ProxyGroupConfig(name = "PROXY", type = "select", proxies = listOf("NodeA", "DIRECT"), use = listOf("Sub1"))),
+            rules = listOf(RuleUi(0, "RULE-SET", "cn", "DIRECT"), RuleUi(1, "MATCH", "", "PROXY")),
+            ruleProviders = listOf(RuleProviderUi(name = "cn", vehicleType = "http", url = "https://example.com/cn.mrs"))
+        )
+        assertTrue(report.issues.isEmpty())
+    }
+
+    @Test
+    fun renamedProviderAndDeletedGroupReportRouteAndItemErrors() {
+        val report = ConfigValidator.validate(
+            settings = MihomoSettingsState(
+                dns = DnsSettings(enable = true, respectRules = true, nameserver = listOf("https://dns.google/dns-query#MissingGroup"))
+            ),
+            customProxies = emptyList(),
+            proxyProviders = listOf(ProxyProviderUi(name = "NewSub", vehicleType = "http", url = "https://example.com/sub")),
+            proxyGroups = listOf(ProxyGroupConfig(name = "G1", type = "select", use = listOf("OldSub"))),
+            rules = listOf(RuleUi(0, "RULE-SET", "missing_rp", "DeletedGroup")),
+            ruleProviders = emptyList()
+        )
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXY_GROUPS, "G1").isNotEmpty())
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_RULES, "0").size == 2)
+        assertTrue(report.hasRouteError(EpeiusRoutes.SETTINGS_DNS))
+        assertTrue(report.issuesForRoute(EpeiusRoutes.SETTINGS_DNS).size >= 2)
+        assertFalse(report.hasRouteError(EpeiusRoutes.SETTINGS_PROXIES))
+    }
+
+    @Test
+    fun detectsProxyGroupCycle() {
+        val report = ConfigValidator.validate(
+            settings = MihomoSettingsState(),
+            customProxies = emptyList(),
+            proxyProviders = emptyList(),
+            proxyGroups = listOf(
+                ProxyGroupConfig(name = "A", type = "select", proxies = listOf("B")),
+                ProxyGroupConfig(name = "B", type = "select", proxies = listOf("A"))
+            ),
+            rules = emptyList(),
+            ruleProviders = emptyList()
+        )
+        assertTrue(report.issuesForRoute(EpeiusRoutes.SETTINGS_PROXY_GROUPS).any { it.message.contains("循环引用") })
+    }
+}

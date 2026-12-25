@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimalist geometric faceted Trojan Horse bust (facing right), safe zone [24..84] -->
+    <!-- Outer mane crest (indigo-blue facet) -->
+    <path
+        android:fillColor="#8EB3FF"
+        android:pathData="M44,29 L52,25 L54,32 L45,35 L35,48 L36,64 L32,69 L30,47 Z" />
+    <!-- Secondary mane ridge highlight -->
+    <path
+        android:fillColor="#638CE0"
+        android:pathData="M35,48 L45,35 L46,44 L40,56 L36,64 Z" />
+    <!-- Main sculpted alabaster head & arched neck -->
+    <path
+        android:fillColor="#F1F5F9"
+        android:pathData="M54,32 L58,24 L61,32 L68,38 L78,51 L75,58 L64,54 L60,57 L64,74 L38,74 L36,64 L40,56 L46,44 L45,35 Z" />
+    <!-- Faceted cheek / muzzle shading for wooden sculpture depth -->
+    <path
+        android:fillColor="#D4DEEC"
+        android:pathData="M54,32 L61,32 L68,38 L58,47 L46,44 L45,35 Z" />
+    <!-- Subtle inner jaw & chest bevel -->
+    <path
+        android:fillColor="#B8C7DF"
+        android:pathData="M60,57 L64,74 L51,74 L52,61 L58,47 L64,54 Z" />
+    <!-- Architectural gateway cutout symbolizing proxy tunneling -->
+    <path
+        android:fillColor="#162036"
+        android:pathData="M47,74 L47,65 L51,61 L55,65 L55,74 Z" />
+    <!-- Base pedestal plank -->
+    <path
+        android:fillColor="#F1F5F9"
+        android:pathData="M32,77 L71,77 L71,82 L32,82 Z" />
+    <!-- Small faceted wheel-like accent line under crest (subtle nod to Trojan horse) -->
+    <path
+        android:fillColor="#8EB3FF"
+        android:pathData="M61,37 L63.5,39.5 L61,42 L58.5,39.5 Z" />
+</vector>

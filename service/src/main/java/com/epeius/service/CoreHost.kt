@@ -1,0 +1,259 @@
+package com.epeius.service
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.os.Process
+import android.util.LruCache
+import com.epeius.core.MihomoBridge
+import org.json.JSONObject
+import java.io.File
+import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicReference
+
+object CoreHost {
+
+    @Volatile
+    private var initialized = false
+
+    @Volatile
+    private var appContext: Context? = null
+
+    private val vpnServiceRef = AtomicReference<EpeiusVpnService?>(null)
+    private val uidPackageCache = LruCache<Int, String>(256)
+
+    @Volatile
+    var isTunnelRunning: Boolean = false
+        private set
+
+    fun ensureInitialized(context: Context) {
+        val ctx = context.applicationContext
+        appContext = ctx
+        if (initialized) return
+        synchronized(this) {
+            if (initialized) return
+            val configFile = getConfigFile(ctx)
+            if (!configFile.exists()) {
+                configFile.writeText(DEFAULT_CONFIG, Charsets.UTF_8)
+            }
+            val cm = ctx.getSystemService(ConnectivityManager::class.java)
+            val pm = ctx.packageManager
+            MihomoBridge.nativeInit(
+                homeDir = ctx.filesDir.absolutePath,
+                configPath = configFile.absolutePath,
+                callback = object : MihomoBridge.PlatformCallback {
+                    override fun protectFd(fd: Int): Boolean {
+                        val vpn = vpnServiceRef.get() ?: return true
+                        return vpn.protect(fd)
+                    }
+
+                    override fun resolvePackageName(
+                        protocol: Int,
+                        srcIp: String,
+                        srcPort: Int,
+                        dstIp: String,
+                        dstPort: Int
+                    ): String {
+                        if (cm == null || srcIp.isEmpty() || dstIp.isEmpty()) return ""
+                        return runCatching {
+                            val uid = cm.getConnectionOwnerUid(
+                                protocol,
+                                InetSocketAddress(srcIp, srcPort),
+                                InetSocketAddress(dstIp, dstPort)
+                            )
+                            if (uid == Process.INVALID_UID || uid < 0) return ""
+                            uidPackageCache.get(uid)?.let { return it }
+                            val pkg = pm.getPackagesForUid(uid)?.firstOrNull().orEmpty()
+                            if (pkg.isNotEmpty()) {
+                                uidPackageCache.put(uid, pkg)
+                            }
+                            pkg
+                        }.getOrDefault("")
+                    }
+
+                    override fun onLog(level: String, payload: String) {
+                        // Buffered in Go core; read via AIDL polling
+                    }
+                }
+            )
+            initialized = true
+        }
+        syncSystemDnsFromConnectivity(ctx)
+    }
+
+    fun attachVpnService(service: EpeiusVpnService?) {
+        vpnServiceRef.set(service)
+    }
+
+    fun updateSystemDns(serversCsv: String) {
+        if (!initialized) return
+        runCatching { MihomoBridge.nativeUpdateSystemDns(serversCsv) }
+    }
+
+    fun updateSystemDnsFromLinkProperties(lp: LinkProperties?) {
+        val csv = SystemDnsSync.formatDnsServersCsv(lp)
+        if (csv.isNotEmpty()) updateSystemDns(csv)
+    }
+
+    fun syncSystemDnsFromConnectivity(context: Context) {
+        val csv = SystemDnsSync.resolveActiveDnsCsv(context)
+        if (csv.isNotEmpty()) updateSystemDns(csv)
+    }
+
+    fun getConfigFile(context: Context): File = File(context.filesDir, "config.yaml")
+
+    private inline fun <T> withCore(default: T, block: () -> T): T {
+        val ctx = appContext ?: return default
+        ensureInitialized(ctx)
+        return block()
+    }
+
+    private inline fun mutateConfigAndReload(rebuildTun: Boolean = false, block: () -> String): String {
+        val ctx = appContext ?: return "context null"
+        ensureInitialized(ctx)
+        val err = block()
+        if (err.isNotEmpty()) return err
+        return if (isTunnelRunning) reloadTunnel(rebuildTun) else ""
+    }
+
+    fun getCoreVersion(): String = withCore("") { MihomoBridge.nativeGetVersion() }
+
+    fun startTunnel(): String {
+        val ctx = appContext ?: return "context null"
+        ensureInitialized(ctx)
+        if (isTunnelRunning) return ""
+
+        syncSystemDnsFromConnectivity(ctx)
+        val (tunFd, establishErr) = EpeiusVpnService.establishAndGetTunFd(ctx)
+        if (tunFd == null) {
+            return establishErr.ifEmpty { "tun establish failed" }
+        }
+        val startErr = MihomoBridge.nativeStart(tunFd)
+        if (startErr.isNotEmpty()) {
+            stopTunnel()
+            return startErr
+        }
+        isTunnelRunning = true
+        return ""
+    }
+
+    fun stopTunnel() {
+        val ctx = appContext ?: return
+        ensureInitialized(ctx)
+        isTunnelRunning = false
+        MihomoBridge.nativeStop()
+        vpnServiceRef.get()?.closeActiveTun()
+        EpeiusVpnService.stop(ctx)
+    }
+
+    fun reloadTunnel(rebuildTun: Boolean): String {
+        val ctx = appContext ?: return "context null"
+        ensureInitialized(ctx)
+        if (!isTunnelRunning) return ""
+        val vpn = vpnServiceRef.get() ?: return stopAndReturn("vpn stopped")
+        return if (rebuildTun) {
+            val dupFd = vpn.rebuildTunAndDupFd() ?: return stopAndReturn("tun establish failed")
+            MihomoBridge.nativeReload(dupFd)
+        } else {
+            val dupFd = vpn.dupActiveFd() ?: return stopAndReturn("tun fd null")
+            MihomoBridge.nativeReload(dupFd)
+        }
+    }
+
+    private fun stopAndReturn(msg: String): String {
+        stopTunnel()
+        return msg
+    }
+
+    fun getTunnelSnapshotJson(): String = withCore("{}") { MihomoBridge.nativeGetTunnelSnapshotJson() }
+    fun getProxyGroupsJson(): String = withCore("[]") { MihomoBridge.nativeGetProxyGroupsJson() }
+    fun selectProxy(groupName: String, nodeName: String): Boolean =
+        withCore(false) { MihomoBridge.nativeSelectProxy(groupName, nodeName) }
+    fun testGroupDelayJson(groupName: String): String =
+        withCore("{}") { MihomoBridge.nativeTestGroupDelayJson(groupName) }
+    fun testNodeDelay(nodeName: String): Int =
+        withCore(-1) { MihomoBridge.nativeTestNodeDelay(nodeName) }
+    fun getProxyProvidersJson(): String = withCore("[]") { MihomoBridge.nativeGetProxyProvidersJson() }
+    fun updateProxyProvider(name: String): String =
+        withCore("context null") { MihomoBridge.nativeUpdateProxyProvider(name) }
+    fun testProxyProviderDelayJson(name: String): String =
+        withCore("{}") { MihomoBridge.nativeTestProxyProviderDelayJson(name) }
+    fun getRulesJson(): String = withCore("[]") { MihomoBridge.nativeGetRulesJson() }
+    fun getRuleProvidersJson(): String = withCore("[]") { MihomoBridge.nativeGetRuleProvidersJson() }
+    fun updateRuleProvider(name: String): String =
+        withCore("context null") { MihomoBridge.nativeUpdateRuleProvider(name) }
+    fun getConnectionsJson(): String = withCore("[]") { MihomoBridge.nativeGetConnectionsJson() }
+    fun closeConnection(id: String) = withCore(Unit) { MihomoBridge.nativeCloseConnection(id) }
+    fun closeAllConnections() = withCore(Unit) { MihomoBridge.nativeCloseAllConnections() }
+    fun getLogsJson(): String = withCore("[]") { MihomoBridge.nativeGetLogsJson() }
+    fun clearLogs() = withCore(Unit) { MihomoBridge.nativeClearLogs() }
+    fun setMode(mode: String): Boolean = withCore(false) { MihomoBridge.nativeSetMode(mode) }
+    fun readConfigModelJson(): String = withCore("{}") { MihomoBridge.nativeReadConfigModelJson() }
+    fun readTunBootConfigJson(): String = withCore("{}") { MihomoBridge.nativeReadTunBootConfigJson() }
+
+    fun patchSettingsJson(settingsJson: String, rebuildTun: Boolean): String =
+        mutateConfigAndReload(rebuildTun) { MihomoBridge.nativePatchSettingsJson(settingsJson) }
+
+    fun upsertProxyJson(oldName: String, proxyJson: String): String =
+        mutateConfigAndReload { MihomoBridge.nativeUpsertProxyJson(oldName, proxyJson) }
+
+    fun deleteProxy(name: String): String =
+        mutateConfigAndReload { MihomoBridge.nativeDeleteProxy(name) }
+
+    fun upsertProxyProviderJson(oldName: String, providerJson: String): String =
+        mutateConfigAndReload { MihomoBridge.nativeUpsertProxyProviderJson(oldName, providerJson) }
+
+    fun deleteProxyProvider(name: String): String =
+        mutateConfigAndReload { MihomoBridge.nativeDeleteProxyProvider(name) }
+
+    fun upsertProxyGroupJson(oldName: String, groupJson: String): String =
+        mutateConfigAndReload { MihomoBridge.nativeUpsertProxyGroupJson(oldName, groupJson) }
+
+    fun deleteProxyGroup(name: String): String =
+        mutateConfigAndReload { MihomoBridge.nativeDeleteProxyGroup(name) }
+
+    fun saveRulesJson(rulesJson: String): String =
+        mutateConfigAndReload { MihomoBridge.nativeSaveRulesJson(rulesJson) }
+
+    fun upsertRuleProviderJson(oldName: String, providerJson: String): String =
+        mutateConfigAndReload { MihomoBridge.nativeUpsertRuleProviderJson(oldName, providerJson) }
+
+    fun deleteRuleProvider(name: String): String =
+        mutateConfigAndReload { MihomoBridge.nativeDeleteRuleProvider(name) }
+
+    fun importRawConfig(rawYaml: String): String {
+        val ctx = appContext ?: return "context null"
+        ensureInitialized(ctx)
+        val validateErr = MihomoBridge.nativeValidateConfig(rawYaml)
+        if (validateErr.isNotEmpty()) return validateErr
+        getConfigFile(ctx).writeText(rawYaml, Charsets.UTF_8)
+        return if (isTunnelRunning) reloadTunnel(true) else ""
+    }
+
+    fun importConfigFile(stagedPath: String): String {
+        val file = File(stagedPath)
+        return try {
+            if (!file.exists()) return "file missing"
+            importRawConfig(file.readText(Charsets.UTF_8))
+        } catch (t: Throwable) {
+            t.message ?: "import failed"
+        } finally {
+            runCatching { file.delete() }
+        }
+    }
+
+    fun exportRawConfig(): String = withCore("") {
+        val ctx = appContext ?: return@withCore ""
+        val f = getConfigFile(ctx)
+        if (f.exists()) f.readText(Charsets.UTF_8) else ""
+    }
+
+    fun getConfigMetaJson(): String = withCore("{}") {
+        val ctx = appContext ?: return@withCore "{}"
+        val f = getConfigFile(ctx)
+        JSONObject().apply {
+            put("sizeBytes", if (f.exists()) f.length() else 0L)
+            put("lastModifiedEpochMs", if (f.exists()) f.lastModified() else 0L)
+        }.toString()
+    }
+}
