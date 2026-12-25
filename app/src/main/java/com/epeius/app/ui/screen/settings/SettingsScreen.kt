@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.epeius.app.data.model.ThemeMode
@@ -99,6 +100,12 @@ fun SettingsScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val appVersion = remember(context) {
+        runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "0.1.0" }
+    }
     var query by remember { mutableStateOf("") }
     var showThemeDialog by remember { mutableStateOf(false) }
 
@@ -255,7 +262,7 @@ fun SettingsScreen(
                             )
                             else -> NavSegmentedItem(
                                 index, count, "版本",
-                                "0.1.0",
+                                appVersion,
                                 leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
                                 trailingContent = {},
                                 onClick = {}
