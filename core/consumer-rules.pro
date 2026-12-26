@@ -1,2 +1,3 @@
 -keep class com.epeius.core.MihomoBridge { *; }
 -keep interface com.epeius.core.MihomoBridge$PlatformCallback { *; }
+-keep class * implements com.epeius.core.MihomoBridge$PlatformCallback { *; }

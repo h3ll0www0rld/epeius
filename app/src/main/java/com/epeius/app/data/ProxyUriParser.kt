@@ -197,9 +197,14 @@ object ProxyUriParser {
                         'n' -> sb.append('\n')
                         'r' -> sb.append('\r')
                         't' -> sb.append('\t')
-                        'u' -> if (i + 4 <= s.length) {
-                            sb.append(s.substring(i, i + 4).toInt(16).toChar())
-                            i += 4
+                        'u' -> {
+                            val code = if (i + 4 <= s.length) s.substring(i, i + 4).toIntOrNull(16) else null
+                            if (code != null) {
+                                sb.append(code.toChar())
+                                i += 4
+                            } else {
+                                sb.append("\\u")
+                            }
                         }
                         else -> sb.append(esc)
                     }

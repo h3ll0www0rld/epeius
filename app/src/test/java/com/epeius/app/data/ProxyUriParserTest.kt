@@ -121,4 +121,19 @@ class ProxyUriParserTest {
         assertNull(ProxyUriParser.parse("invalid://foo"))
         assertNull(ProxyUriParser.parse(""))
     }
+
+    @Test
+    fun parseVmessHandlesValidAndMalformedUnicodeEscapes() {
+        val validJson = """{"v":"2","ps":"HK\u0020Node","add":"hk.example.com","port":"443","id":"u1"}"""
+        val validB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(validJson.toByteArray(Charsets.UTF_8))
+        val valid = ProxyUriParser.parse("vmess://$validB64")
+        assertNotNull(valid)
+        assertEquals("HK Node", valid!!.name)
+
+        val badJson = """{"v":"2","ps":"Bad\uZZZZNode","add":"hk.example.com","port":"443","id":"u1"}"""
+        val badB64 = Base64.getUrlEncoder().withoutPadding().encodeToString(badJson.toByteArray(Charsets.UTF_8))
+        val bad = ProxyUriParser.parse("vmess://$badB64")
+        assertNotNull(bad)
+        assertEquals("Bad\\uZZZZNode", bad!!.name)
+    }
 }

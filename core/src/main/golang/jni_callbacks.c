@@ -28,10 +28,24 @@ void epeius_set_platform_callback(JNIEnv *env, jobject callback) {
     g_resolve_pkg_mid = NULL;
     if (callback != NULL) {
         g_cb_obj = (*env)->NewGlobalRef(env, callback);
-        jclass cls = (*env)->GetObjectClass(env, callback);
-        g_protect_fd_mid = (*env)->GetMethodID(env, cls, "protectFd", "(I)Z");
-        g_resolve_pkg_mid = (*env)->GetMethodID(env, cls, "resolvePackageName", "(ILjava/lang/String;ILjava/lang/String;I)Ljava/lang/String;");
-        (*env)->DeleteLocalRef(env, cls);
+        jclass cls = (*env)->FindClass(env, "com/epeius/core/MihomoBridge$PlatformCallback");
+        if (cls == NULL) {
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            cls = (*env)->GetObjectClass(env, callback);
+        }
+        if (cls != NULL) {
+            g_protect_fd_mid = (*env)->GetMethodID(env, cls, "protectFd", "(I)Z");
+            if ((*env)->ExceptionCheck(env)) {
+                (*env)->ExceptionClear(env);
+                g_protect_fd_mid = NULL;
+            }
+            g_resolve_pkg_mid = (*env)->GetMethodID(env, cls, "resolvePackageName", "(ILjava/lang/String;ILjava/lang/String;I)Ljava/lang/String;");
+            if ((*env)->ExceptionCheck(env)) {
+                (*env)->ExceptionClear(env);
+                g_resolve_pkg_mid = NULL;
+            }
+            (*env)->DeleteLocalRef(env, cls);
+        }
     }
     pthread_mutex_unlock(&g_cb_mutex);
 }

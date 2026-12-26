@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -256,6 +257,10 @@ class ColumnDragReorderState internal constructor(
         bounds[key] = top to height
     }
 
+    fun removeBounds(key: Any) {
+        bounds.remove(key)
+    }
+
     fun translationYFor(key: Any): Float {
         if (draggingKey != key) return 0f
         val (top, _) = bounds[key] ?: return 0f
@@ -352,6 +357,9 @@ fun Modifier.columnDragReorderItem(
     state: ColumnDragReorderState,
     itemKey: Any
 ): Modifier {
+    DisposableEffect(state, itemKey) {
+        onDispose { state.removeBounds(itemKey) }
+    }
     val isDragging = state.draggingKey == itemKey
     val elevPx = with(LocalDensity.current) { 6.dp.toPx() }
     return this

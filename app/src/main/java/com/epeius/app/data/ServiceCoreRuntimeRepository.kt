@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -83,17 +85,11 @@ class ServiceCoreRuntimeRepository(
     private val _errorMessage = MutableStateFlow<String?>(null)
     override val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    @Volatile
-    private var lastConnectionsJson: String = ""
-
-    @Volatile
-    private var activityActive: Boolean = false
-
-    @Volatile
-    private var lastLogId: Long = 0L
-
-    @Volatile
-    private var lastLogEpoch: Long = -1L
+    @Volatile private var lastConnectionsJson: String = ""
+    @Volatile private var activityActive: Boolean = false
+    @Volatile private var lastLogId: Long = 0L
+    @Volatile private var lastLogEpoch: Long = -1L
+    private val logMutex = Mutex()
 
     private val updatingProxyProviders: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     private val updatingRuleProviders: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
@@ -176,14 +172,13 @@ class ServiceCoreRuntimeRepository(
                 lastConnectionsJson = connJson
                 _connections.value = RuntimeJsonCodec.parseConnections(connJson)
             }
-            val delta = RuntimeJsonCodec.parseLogsDelta(svc.getLogsSinceJson(lastLogId, lastLogEpoch))
-            if (delta.reset) {
-                _logs.value = delta.entries.takeLast(500)
-            } else if (delta.entries.isNotEmpty()) {
-                _logs.update { (it + delta.entries).takeLast(500) }
+            logMutex.withLock {
+                val delta = RuntimeJsonCodec.parseLogsDelta(svc.getLogsSinceJson(lastLogId, lastLogEpoch))
+                if (delta.reset) _logs.value = delta.entries.takeLast(500)
+                else if (delta.entries.isNotEmpty()) _logs.update { (it + delta.entries).takeLast(500) }
+                lastLogEpoch = delta.epoch
+                lastLogId = delta.latestId
             }
-            lastLogEpoch = delta.epoch
-            lastLogId = delta.latestId
         }
     }
 
@@ -251,29 +246,21 @@ class ServiceCoreRuntimeRepository(
     override fun upsertProxyProvider(oldName: String?, provider: ProxyProviderUi) = mutateConfig {
         it.upsertProxyProviderJson(oldName.orEmpty(), RuntimeJsonCodec.providerToJson(provider).toString())
     }
-
     override fun deleteProxyProvider(name: String) = mutateConfig { it.deleteProxyProvider(name) }
-
     override fun upsertCustomProxy(oldName: String?, proxy: ProxyNodeConfig) = mutateConfig {
         it.upsertProxyJson(oldName.orEmpty(), RuntimeJsonCodec.proxyToJson(proxy).toString())
     }
-
     override fun deleteCustomProxy(name: String) = mutateConfig { it.deleteProxy(name) }
-
     override fun upsertProxyGroup(oldName: String?, group: ProxyGroupConfig) = mutateConfig {
         it.upsertProxyGroupJson(oldName.orEmpty(), RuntimeJsonCodec.proxyGroupToJson(group).toString())
     }
-
     override fun deleteProxyGroup(name: String) = mutateConfig { it.deleteProxyGroup(name) }
-
     override fun saveRules(rules: List<String>) = mutateConfig {
         it.saveRulesJson(RuntimeJsonCodec.rulesToJsonArray(rules).toString())
     }
-
     override fun upsertRuleProvider(oldName: String?, provider: RuleProviderUi) = mutateConfig {
         it.upsertRuleProviderJson(oldName.orEmpty(), RuntimeJsonCodec.ruleProviderToJson(provider).toString())
     }
-
     override fun deleteRuleProvider(name: String) = mutateConfig { it.deleteRuleProvider(name) }
 
     override fun closeConnection(id: String) {
@@ -296,10 +283,12 @@ class ServiceCoreRuntimeRepository(
     override fun clearLogs() {
         val svc = client.service.value ?: return
         scope.launch(Dispatchers.IO) {
-            runCatching { svc.clearLogs() }
-            lastLogId = 0L
-            lastLogEpoch = -1L
-            _logs.value = emptyList()
+            logMutex.withLock {
+                runCatching { svc.clearLogs() }
+                lastLogId = 0L
+                lastLogEpoch = -1L
+                _logs.value = emptyList()
+            }
         }
     }
 
