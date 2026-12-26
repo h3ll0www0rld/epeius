@@ -114,6 +114,7 @@ func UpsertProxyProvider(configPath string, oldName string, providerJson string)
 	mapSetBool(hc, "enable", p.HealthCheckEnable)
 	mapSetStr(hc, "url", p.HealthCheckURL)
 	mapSetInt(hc, "interval", p.HealthCheckInterval)
+	applyProxyProviderOverride(entry, p.Override)
 
 	return saveYamlDocAtomic(configPath, doc)
 }

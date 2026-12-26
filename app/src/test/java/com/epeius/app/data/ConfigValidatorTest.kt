@@ -4,6 +4,7 @@ import com.epeius.app.data.model.DnsSettings
 import com.epeius.app.data.model.MihomoSettingsState
 import com.epeius.app.data.model.ProxyGroupConfig
 import com.epeius.app.data.model.ProxyNodeConfig
+import com.epeius.app.data.model.ProxyProviderOverride
 import com.epeius.app.data.model.ProxyProviderUi
 import com.epeius.app.data.model.RuleProviderUi
 import com.epeius.app.data.model.RuleUi
@@ -60,5 +61,42 @@ class ConfigValidatorTest {
             ruleProviders = emptyList()
         )
         assertTrue(report.issuesForRoute(EpeiusRoutes.SETTINGS_PROXY_GROUPS).any { it.message.contains("循环引用") })
+    }
+
+    @Test
+    fun validatesProxyProviderDialerProxyTarget() {
+        val valid = ConfigValidator.validate(
+            settings = MihomoSettingsState(),
+            customProxies = listOf(ProxyNodeConfig(name = "Relay", server = "r.example.com", port = 443)),
+            proxyProviders = listOf(
+                ProxyProviderUi(
+                    name = "SubOk",
+                    vehicleType = "http",
+                    url = "https://example.com/sub",
+                    override = ProxyProviderOverride(dialerProxy = "Relay")
+                )
+            ),
+            proxyGroups = emptyList(),
+            rules = emptyList(),
+            ruleProviders = emptyList()
+        )
+        assertTrue(valid.issuesForItem(EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, "SubOk").isEmpty())
+
+        val invalid = ConfigValidator.validate(
+            settings = MihomoSettingsState(),
+            customProxies = emptyList(),
+            proxyProviders = listOf(
+                ProxyProviderUi(
+                    name = "SubBad",
+                    vehicleType = "http",
+                    url = "https://example.com/sub",
+                    override = ProxyProviderOverride(dialerProxy = "Ghost")
+                )
+            ),
+            proxyGroups = emptyList(),
+            rules = emptyList(),
+            ruleProviders = emptyList()
+        )
+        assertTrue(invalid.issuesForItem(EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, "SubBad").any { it.message.contains("前置代理") })
     }
 }

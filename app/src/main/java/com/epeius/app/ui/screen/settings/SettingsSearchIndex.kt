@@ -58,7 +58,7 @@ val SettingsSearchIndex: List<SettingSearchEntry> = listOf(
 
     // 代理与策略
     SettingSearchEntry("代理节点", "Mihomo", EpeiusRoutes.SETTINGS_PROXIES, "proxies vless vmess trojan ss hysteria2 tuic wireguard"),
-    SettingSearchEntry("代理集合", "Mihomo", EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, "proxy-providers 订阅源 健康检查"),
+    SettingSearchEntry("代理集合", "Mihomo", EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, "proxy-providers 订阅源 健康检查 覆写 override proxy-name dialer-proxy"),
     SettingSearchEntry("策略组", "Mihomo", EpeiusRoutes.SETTINGS_PROXY_GROUPS, "proxy-groups select url-test fallback load-balance"),
 
     // Hosts & 规则

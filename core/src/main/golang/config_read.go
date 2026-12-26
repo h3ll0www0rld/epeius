@@ -205,6 +205,7 @@ func ReadConfigModel(configPath string) (*ConfigModelJson, error) {
 				HealthCheckInterval: 300,
 				Filter:              nodeStr(val, "filter", ""),
 				ExcludeFilter:       nodeStr(val, "exclude-filter", ""),
+				Override:            readProxyProviderOverride(val),
 			}
 			if hc := mapGet(val, "health-check"); hc != nil {
 				p.HealthCheckEnable = nodeBool(hc, "enable", false)

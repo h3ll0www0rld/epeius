@@ -25,9 +25,10 @@ type providerItem struct {
 	HealthCheckEnable   bool       `json:"healthCheckEnable"`
 	HealthCheckURL      string     `json:"healthCheckUrl"`
 	HealthCheckInterval int        `json:"healthCheckInterval"`
-	Filter              string     `json:"filter"`
-	ExcludeFilter       string     `json:"excludeFilter"`
-	NodeCount           int        `json:"nodeCount"`
+	Filter              string                    `json:"filter"`
+	ExcludeFilter       string                    `json:"excludeFilter"`
+	Override            ProxyProviderOverrideJson `json:"override"`
+	NodeCount           int                       `json:"nodeCount"`
 	UpdatedAt           string     `json:"updatedAt"`
 	Nodes               []nodeItem `json:"nodes"`
 }

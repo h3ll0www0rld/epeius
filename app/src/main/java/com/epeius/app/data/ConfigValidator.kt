@@ -78,6 +78,14 @@ object ConfigValidator {
             groupMap[g.name] = g
         }
 
+        val validDialerTargets = proxyNames + groupNames
+        proxyProviders.forEach { pp ->
+            val dp = pp.override.dialerProxy
+            if (dp.isNotBlank() && dp !in validDialerTargets) {
+                issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, pp.name, "代理集合「${pp.name}」前置代理引用了不存在的节点/策略「$dp」"))
+            }
+        }
+
         val validGroupTargets = BUILTIN_POLICIES + proxyNames + groupNames
         val validNonGroupTargets = BUILTIN_POLICIES + proxyNames
         val validRuleTargets = RULE_BUILTIN_POLICIES + proxyNames + groupNames

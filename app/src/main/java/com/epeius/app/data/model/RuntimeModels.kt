@@ -80,6 +80,29 @@ data class ProxyGroupConfig(
 )
 
 @Immutable
+data class ProxyNameReplaceRule(
+    val pattern: String,
+    val target: String = ""
+)
+
+@Immutable
+data class ProxyProviderOverride(
+    val tfo: Boolean? = null,
+    val udp: Boolean? = null,
+    val udpOverTcp: Boolean? = null,
+    val skipCertVerify: Boolean? = null,
+    val nameCertVerify: String = "",
+    val dialerProxy: String = "",
+    val ipVersion: String = "",
+    val up: String = "",
+    val down: String = "",
+    val additionalPrefix: String = "",
+    val additionalSuffix: String = "",
+    val proxyName: List<ProxyNameReplaceRule> = emptyList(),
+    val overrideExpr: List<String> = emptyList()
+)
+
+@Immutable
 data class ProxyProviderUi(
     val name: String,
     val vehicleType: String = "http",
@@ -91,6 +114,7 @@ data class ProxyProviderUi(
     val healthCheckInterval: Int = 300,
     val filter: String = "",
     val excludeFilter: String = "",
+    val override: ProxyProviderOverride = ProxyProviderOverride(),
     val nodeCount: Int = 0,
     val updatedAt: String = "--:--",
     val updating: Boolean = false,

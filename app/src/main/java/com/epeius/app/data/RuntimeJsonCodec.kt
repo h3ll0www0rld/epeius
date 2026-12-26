@@ -5,8 +5,10 @@ import com.epeius.app.data.model.LogEntryUi
 import com.epeius.app.data.model.LogLevel
 import com.epeius.app.data.model.ProxyGroupConfig
 import com.epeius.app.data.model.ProxyGroupUi
+import com.epeius.app.data.model.ProxyNameReplaceRule
 import com.epeius.app.data.model.ProxyNodeConfig
 import com.epeius.app.data.model.ProxyNodeUi
+import com.epeius.app.data.model.ProxyProviderOverride
 import com.epeius.app.data.model.ProxyProviderUi
 import com.epeius.app.data.model.RuleProviderUi
 import com.epeius.app.data.model.RuleUi
@@ -64,6 +66,59 @@ internal object RuntimeJsonCodec {
         put("healthCheckInterval", p.healthCheckInterval)
         put("filter", p.filter)
         put("excludeFilter", p.excludeFilter)
+        put("override", overrideToJson(p.override))
+    }
+
+    private fun overrideToJson(ov: ProxyProviderOverride): JSONObject = JSONObject().apply {
+        ov.tfo?.let { put("tfo", it) }
+        ov.udp?.let { put("udp", it) }
+        ov.udpOverTcp?.let { put("udpOverTcp", it) }
+        ov.skipCertVerify?.let { put("skipCertVerify", it) }
+        put("nameCertVerify", ov.nameCertVerify)
+        put("dialerProxy", ov.dialerProxy)
+        put("ipVersion", ov.ipVersion)
+        put("up", ov.up)
+        put("down", ov.down)
+        put("additionalPrefix", ov.additionalPrefix)
+        put("additionalSuffix", ov.additionalSuffix)
+        put("proxyName", JSONArray().apply {
+            ov.proxyName.forEach { rule ->
+                put(JSONObject().apply {
+                    put("pattern", rule.pattern)
+                    put("target", rule.target)
+                })
+            }
+        })
+        put("overrideExpr", JSONArray(ov.overrideExpr))
+    }
+
+    private fun parseOverride(o: JSONObject?): ProxyProviderOverride {
+        if (o == null) return ProxyProviderOverride()
+        val pnArr = o.optJSONArray("proxyName")
+        val proxyName = if (pnArr != null) {
+            List(pnArr.length()) { i ->
+                val item = pnArr.getJSONObject(i)
+                ProxyNameReplaceRule(
+                    pattern = item.optString("pattern"),
+                    target = item.optString("target")
+                )
+            }
+        } else emptyList()
+        return ProxyProviderOverride(
+            tfo = o.optNullableBool("tfo"),
+            udp = o.optNullableBool("udp"),
+            udpOverTcp = o.optNullableBool("udpOverTcp"),
+            skipCertVerify = o.optNullableBool("skipCertVerify"),
+            nameCertVerify = o.optString("nameCertVerify"),
+            dialerProxy = o.optString("dialerProxy"),
+            ipVersion = o.optString("ipVersion"),
+            up = o.optString("up"),
+            down = o.optString("down"),
+            additionalPrefix = o.optString("additionalPrefix"),
+            additionalSuffix = o.optString("additionalSuffix"),
+            proxyName = proxyName,
+            overrideExpr = o.optStringList("overrideExpr")
+        )
     }
 
     fun proxyGroupToJson(g: ProxyGroupConfig): JSONObject = JSONObject().apply {
@@ -134,6 +189,7 @@ internal object RuntimeJsonCodec {
                 healthCheckInterval = o.optInt("healthCheckInterval", 300),
                 filter = o.optString("filter"),
                 excludeFilter = o.optString("excludeFilter"),
+                override = parseOverride(o.optJSONObject("override")),
                 nodeCount = o.optInt("nodeCount", 0),
                 updatedAt = o.optString("updatedAt", "--:--"),
                 nodes = parseNodeList(o)
@@ -248,6 +304,9 @@ internal fun <T> reorderByNames(list: List<T>, names: List<String>, nameOf: (T) 
     list.forEach { item -> if (used.add(nameOf(item))) out.add(item) }
     return out
 }
+
+internal fun JSONObject.optNullableBool(key: String): Boolean? =
+    if (has(key) && !isNull(key)) optBoolean(key) else null
 
 internal fun JSONObject.optStringList(key: String): List<String> {
     val arr = optJSONArray(key) ?: return emptyList()

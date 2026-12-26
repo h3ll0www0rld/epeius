@@ -255,3 +255,108 @@ rule-providers:
 		t.Fatalf("expected nameserver-policy order %v, got %v", wantOrder, m2.Dns.NameserverPolicy.Order)
 	}
 }
+
+func TestProxyProviderOverrideRoundTripAndPreserveUnknown(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.yaml")
+	initial := `proxy-providers:
+  sub1:
+    type: http
+    url: https://example.com/sub.yaml
+    path: ./proxy_providers/sub1.yaml
+    interval: 3600
+    override:
+      routing-mark: 255
+      tfo: false
+`
+	if err := os.WriteFile(cfgPath, []byte(initial), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	upsertJSON := `{
+		"name":"sub1",
+		"vehicleType":"http",
+		"url":"https://example.com/sub.yaml",
+		"path":"./proxy_providers/sub1.yaml",
+		"interval":3600,
+		"healthCheckEnable":true,
+		"healthCheckUrl":"https://www.gstatic.com/generate_204",
+		"healthCheckInterval":300,
+		"override":{
+			"tfo":true,
+			"udp":false,
+			"skipCertVerify":true,
+			"dialerProxy":"Relay",
+			"ipVersion":"ipv4-prefer",
+			"up":"100 Mbps",
+			"down":"200 Mbps",
+			"additionalPrefix":"[Sub] ",
+			"additionalSuffix":" #1",
+			"proxyName":[
+				{"pattern":"\\s+","target":"-"},
+				{"pattern":"\\[vip\\]","target":""}
+			],
+			"overrideExpr":[".name |= upcase"]
+		}
+	}`
+	if err := UpsertProxyProvider(cfgPath, "sub1", upsertJSON); err != nil {
+		t.Fatalf("UpsertProxyProvider failed: %v", err)
+	}
+
+	raw, _ := os.ReadFile(cfgPath)
+	if !strings.Contains(string(raw), "routing-mark: 255") {
+		t.Fatalf("lost unmanaged override key:\n%s", string(raw))
+	}
+
+	m, err := ReadConfigModel(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ov := m.ProxyProviders[0].Override
+	if ov.TFO == nil || !*ov.TFO || ov.UDP == nil || *ov.UDP || ov.UDPOverTCP != nil || ov.SkipCertVerify == nil || !*ov.SkipCertVerify {
+		t.Fatalf("unexpected tri-state bools: %+v", ov)
+	}
+	if ov.DialerProxy != "Relay" || ov.IPVersion != "ipv4-prefer" || ov.AdditionalPrefix != "[Sub] " || ov.AdditionalSuffix != " #1" {
+		t.Fatalf("unexpected override strings: %+v", ov)
+	}
+	if len(ov.ProxyName) != 2 || ov.ProxyName[0].Target != "-" || ov.ProxyName[1].Pattern != "\\[vip\\]" || ov.ProxyName[1].Target != "" {
+		t.Fatalf("unexpected proxy-name rules: %+v", ov.ProxyName)
+	}
+	if !reflect.DeepEqual(ov.OverrideExpr, []string{".name |= upcase"}) {
+		t.Fatalf("unexpected override-expr: %+v", ov.OverrideExpr)
+	}
+
+	// Clearing all managed override fields keeps unmanaged key intact
+	clearJSON := `{
+		"name":"sub1",
+		"vehicleType":"http",
+		"url":"https://example.com/sub.yaml",
+		"path":"./proxy_providers/sub1.yaml",
+		"interval":3600,
+		"healthCheckEnable":false,
+		"override":{}
+	}`
+	if err := UpsertProxyProvider(cfgPath, "sub1", clearJSON); err != nil {
+		t.Fatal(err)
+	}
+	raw2, _ := os.ReadFile(cfgPath)
+	if !strings.Contains(string(raw2), "routing-mark: 255") || strings.Contains(string(raw2), "dialer-proxy") || strings.Contains(string(raw2), "proxy-name") {
+		t.Fatalf("unexpected YAML after clearing managed override fields:\n%s", string(raw2))
+	}
+
+	// Clearing all override fields on a provider with no unmanaged keys removes override block cleanly
+	emptyJSON := `{
+		"name":"sub2",
+		"vehicleType":"file",
+		"path":"./proxy_providers/sub2.yaml",
+		"override":{}
+	}`
+	if err := UpsertProxyProvider(cfgPath, "", emptyJSON); err != nil {
+		t.Fatal(err)
+	}
+	raw3, _ := os.ReadFile(cfgPath)
+	sub2Block := string(raw3)[strings.Index(string(raw3), "sub2:"):]
+	if strings.Contains(sub2Block, "override:") {
+		t.Fatalf("expected empty override block omitted for sub2:\n%s", sub2Block)
+	}
+}

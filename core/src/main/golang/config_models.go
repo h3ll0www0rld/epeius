@@ -193,17 +193,39 @@ type ProxyNodeConfigJson struct {
 	PluginOpts        OrderedStringMap `json:"pluginOpts"`
 }
 
+type ProxyNameReplaceJson struct {
+	Pattern string `json:"pattern"`
+	Target  string `json:"target"`
+}
+
+type ProxyProviderOverrideJson struct {
+	TFO              *bool                  `json:"tfo,omitempty"`
+	UDP              *bool                  `json:"udp,omitempty"`
+	UDPOverTCP       *bool                  `json:"udpOverTcp,omitempty"`
+	SkipCertVerify   *bool                  `json:"skipCertVerify,omitempty"`
+	NameCertVerify   string                 `json:"nameCertVerify"`
+	DialerProxy      string                 `json:"dialerProxy"`
+	IPVersion        string                 `json:"ipVersion"`
+	Up               string                 `json:"up"`
+	Down             string                 `json:"down"`
+	AdditionalPrefix string                 `json:"additionalPrefix"`
+	AdditionalSuffix string                 `json:"additionalSuffix"`
+	ProxyName        []ProxyNameReplaceJson `json:"proxyName"`
+	OverrideExpr     []string               `json:"overrideExpr"`
+}
+
 type ProxyProviderJson struct {
-	Name                string `json:"name"`
-	VehicleType         string `json:"vehicleType"`
-	URL                 string `json:"url"`
-	Path                string `json:"path"`
-	Interval            int    `json:"interval"`
-	HealthCheckEnable   bool   `json:"healthCheckEnable"`
-	HealthCheckURL      string `json:"healthCheckUrl"`
-	HealthCheckInterval int    `json:"healthCheckInterval"`
-	Filter              string `json:"filter"`
-	ExcludeFilter       string `json:"excludeFilter"`
+	Name                string                    `json:"name"`
+	VehicleType         string                    `json:"vehicleType"`
+	URL                 string                    `json:"url"`
+	Path                string                    `json:"path"`
+	Interval            int                       `json:"interval"`
+	HealthCheckEnable   bool                      `json:"healthCheckEnable"`
+	HealthCheckURL      string                    `json:"healthCheckUrl"`
+	HealthCheckInterval int                       `json:"healthCheckInterval"`
+	Filter              string                    `json:"filter"`
+	ExcludeFilter       string                    `json:"excludeFilter"`
+	Override            ProxyProviderOverrideJson `json:"override"`
 }
 
 type ProxyGroupConfigJson struct {
