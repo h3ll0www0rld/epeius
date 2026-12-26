@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Collections
 
@@ -41,15 +42,9 @@ class ServiceCoreRuntimeRepository(
 
     private val _tunnelState = MutableStateFlow(
         TunnelState(
-            running = false,
-            uptimeSeconds = 0,
-            mode = ProxyMode.RULE,
-            upSpeedBps = 0,
-            downSpeedBps = 0,
-            totalUpBytes = 0,
-            totalDownBytes = 0,
-            memoryBytes = 0,
-            activeConnections = 0,
+            running = false, uptimeSeconds = 0, mode = ProxyMode.RULE,
+            upSpeedBps = 0, downSpeedBps = 0, totalUpBytes = 0, totalDownBytes = 0,
+            memoryBytes = 0, activeConnections = 0,
             speedHistory = List(30) { SpeedPoint(0, 0) }
         )
     )
@@ -92,18 +87,21 @@ class ServiceCoreRuntimeRepository(
     private var lastConnectionsJson: String = ""
 
     @Volatile
-    private var lastLogsJson: String = ""
+    private var activityActive: Boolean = false
+
+    @Volatile
+    private var lastLogId: Long = 0L
+
+    @Volatile
+    private var lastLogEpoch: Long = -1L
 
     private val updatingProxyProviders: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     private val updatingRuleProviders: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
 
     private val proxyActions = ServiceProxyActions(
-        serviceProvider = { client.service.value },
-        scope = scope,
-        proxyGroups = _proxyGroups,
-        proxyProviders = _proxyProviders,
-        customProxies = _customProxies,
-        ruleProviders = _ruleProviders,
+        serviceProvider = { client.service.value }, scope = scope,
+        proxyGroups = _proxyGroups, proxyProviders = _proxyProviders,
+        customProxies = _customProxies, ruleProviders = _ruleProviders,
         errorMessage = _errorMessage,
         updatingProxyProviders = updatingProxyProviders,
         updatingRuleProviders = updatingRuleProviders
@@ -165,16 +163,27 @@ class ServiceCoreRuntimeRepository(
                     speedHistory = history
                 )
             }
+            if (activityActive) {
+                pollActivityData(svc)
+            }
+        }
+    }
+
+    private suspend fun pollActivityData(svc: IEpeiusService) = withContext(Dispatchers.IO) {
+        runCatching {
             val connJson = svc.connectionsJson
             if (connJson != lastConnectionsJson) {
                 lastConnectionsJson = connJson
                 _connections.value = RuntimeJsonCodec.parseConnections(connJson)
             }
-            val logsJson = svc.logsJson
-            if (logsJson != lastLogsJson) {
-                lastLogsJson = logsJson
-                _logs.value = RuntimeJsonCodec.parseLogs(logsJson)
+            val delta = RuntimeJsonCodec.parseLogsDelta(svc.getLogsSinceJson(lastLogId, lastLogEpoch))
+            if (delta.reset) {
+                _logs.value = delta.entries.takeLast(500)
+            } else if (delta.entries.isNotEmpty()) {
+                _logs.update { (it + delta.entries).takeLast(500) }
             }
+            lastLogEpoch = delta.epoch
+            lastLogId = delta.latestId
         }
     }
 
@@ -214,7 +223,7 @@ class ServiceCoreRuntimeRepository(
         val svc = client.service.value ?: return
         _tunnelState.update { it.copy(mode = mode) }
         _settings.update { it.copy(general = it.general.copy(mode = mode)) }
-        scope.launch(Dispatchers.IO) { runCatching { svc.setMode(mode.yamlValue) } }
+        scope.launch(configDispatcher) { runCatching { svc.setMode(mode.yamlValue) } }
     }
 
     override fun selectProxy(groupName: String, nodeName: String) = proxyActions.selectProxy(groupName, nodeName)
@@ -288,9 +297,43 @@ class ServiceCoreRuntimeRepository(
         val svc = client.service.value ?: return
         scope.launch(Dispatchers.IO) {
             runCatching { svc.clearLogs() }
-            lastLogsJson = "[]"
+            lastLogId = 0L
+            lastLogEpoch = -1L
             _logs.value = emptyList()
         }
+    }
+
+    override fun setActivityScreenActive(active: Boolean) {
+        activityActive = active
+        if (active) {
+            val svc = client.service.value ?: return
+            scope.launch { pollActivityData(svc) }
+        }
+    }
+
+    private fun persistReorder(kind: String, names: List<String>) = mutateConfig {
+        it.reorderEntities(kind, JSONArray(names).toString())
+    }
+
+    override fun reorderProxyProviders(names: List<String>) {
+        _proxyProviders.update { reorderByNames(it, names) { p -> p.name } }
+        persistReorder("proxy-providers", names)
+    }
+
+    override fun reorderProxyGroups(names: List<String>) {
+        _proxyGroupConfigs.update { reorderByNames(it, names) { g -> g.name } }
+        _proxyGroups.update { reorderByNames(it, names) { g -> g.name } }
+        persistReorder("proxy-groups", names)
+    }
+
+    override fun reorderCustomProxies(names: List<String>) {
+        _customProxies.update { reorderByNames(it, names) { p -> p.name } }
+        persistReorder("proxies", names)
+    }
+
+    override fun reorderRuleProviders(names: List<String>) {
+        _ruleProviders.update { reorderByNames(it, names) { p -> p.name } }
+        persistReorder("rule-providers", names)
     }
 
     override fun updateSettings(transform: (MihomoSettingsState) -> MihomoSettingsState) {
@@ -310,8 +353,18 @@ class ServiceCoreRuntimeRepository(
         val svc = client.service.value ?: return
         scope.launch(configDispatcher) {
             val payload = ConfigJsonCodec.settingsToJson(next).toString()
-            val err = runCatching { svc.patchSettingsJson(payload, rebuildTun) }.getOrDefault("error")
-            _errorMessage.value = err.ifEmpty { null }
+            val err = runCatching { svc.patchSettingsJson(payload, rebuildTun) }
+                .getOrElse { it.message ?: "error" }
+            if (err.isNotEmpty()) {
+                _errorMessage.value = err
+                val before = _settings.value
+                refreshStaticState(svc)
+                if (_settings.value == before) {
+                    _settings.value = prev
+                }
+            } else {
+                _errorMessage.value = null
+            }
         }
     }
 

@@ -1,1 +1,2 @@
-# Add library consumer ProGuard rules here.
+-keep class com.epeius.service.IEpeiusService { *; }
+-keep class com.epeius.service.IEpeiusService$** { *; }

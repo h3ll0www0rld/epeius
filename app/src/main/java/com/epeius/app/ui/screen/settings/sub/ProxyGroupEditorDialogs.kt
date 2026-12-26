@@ -79,6 +79,7 @@ internal fun ProxyGroupEditorDialogs(
                 title = "排除类型",
                 selected = currentTypes,
                 candidates = ProxyProtocolTypes,
+                reorderable = false,
                 onDismiss = onDismissMultiSelect,
                 onConfirm = { list ->
                     onDraftChange(draft.copy(excludeType = list.joinToString("|")))

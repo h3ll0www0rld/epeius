@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -36,7 +37,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,13 +48,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.epeius.app.data.model.RuleProviderUi
 import com.epeius.app.ui.EpeiusViewModel
 import com.epeius.app.ui.components.ConfigIssuesAction
+import com.epeius.app.ui.components.DragHandle
 import com.epeius.app.ui.components.EmptyStateIcon
 import com.epeius.app.ui.components.ErrorSnackbarEffect
 import com.epeius.app.ui.components.InstrumentCardShape
 import com.epeius.app.ui.components.MonospaceBadge
 import com.epeius.app.ui.components.RotatingRefreshIcon
+import com.epeius.app.ui.components.dragReorderModifier
+import com.epeius.app.ui.components.rememberLazyListDragReorderState
+import com.epeius.app.ui.components.swapByIndex
 import com.epeius.app.ui.navigation.EpeiusRoutes
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -67,8 +75,29 @@ fun RuleProvidersScreen(
     val anyUpdating = providers.any { it.updating }
     val snackbarHostState = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val listState = rememberLazyListState()
+    val working = remember { mutableStateListOf<RuleProviderUi>() }
 
     ErrorSnackbarEffect(viewModel, snackbarHostState)
+
+    val dragState = rememberLazyListDragReorderState(
+        listState = listState,
+        onMove = { fromKey, toKey ->
+            val fromIdx = working.indexOfFirst { it.name == fromKey }
+            val toIdx = working.indexOfFirst { it.name == toKey }
+            working.swapByIndex(fromIdx, toIdx)
+        },
+        onDragEnd = {
+            viewModel.reorderRuleProviders(working.map { it.name })
+        }
+    )
+
+    LaunchedEffect(providers, dragState.draggingKey) {
+        if (dragState.draggingKey == null) {
+            working.clear()
+            working.addAll(providers)
+        }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -110,16 +139,17 @@ fun RuleProvidersScreen(
             AnimatedVisibility(visible = anyUpdating) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-            if (providers.isEmpty()) {
+            if (working.isEmpty()) {
                 EmptyStateIcon(icon = Icons.Rounded.FilterAlt)
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(
-                        items = providers,
+                        items = working,
                         key = { it.name },
                         contentType = { "rule_provider_item" }
                     ) { p ->
@@ -127,14 +157,22 @@ fun RuleProvidersScreen(
                             onClick = { onEdit(p.name) },
                             shape = InstrumentCardShape,
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = dragReorderModifier(
+                                state = dragState,
+                                itemKey = p.name,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .padding(start = if (working.size > 1) 6.dp else 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                if (working.size > 1) {
+                                    DragHandle(state = dragState, itemKey = p.name)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = p.name,

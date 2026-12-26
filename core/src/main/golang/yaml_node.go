@@ -1,6 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -8,6 +12,131 @@ import (
 
 	"gopkg.in/yaml.v3"
 )
+
+type OrderedStringMap struct {
+	Order  []string
+	Values map[string]string
+}
+
+func NewOrderedStringMap() OrderedStringMap {
+	return OrderedStringMap{Order: []string{}, Values: map[string]string{}}
+}
+
+func (m OrderedStringMap) Len() int { return len(m.Order) }
+
+func (m OrderedStringMap) Set(k, v string) OrderedStringMap {
+	if m.Values == nil {
+		m.Values = map[string]string{}
+	}
+	if _, ok := m.Values[k]; !ok {
+		m.Order = append(m.Order, k)
+	}
+	m.Values[k] = v
+	return m
+}
+
+func (m OrderedStringMap) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteByte('{')
+	written := 0
+	seen := map[string]bool{}
+	for _, k := range m.Order {
+		if seen[k] {
+			continue
+		}
+		v, ok := m.Values[k]
+		if !ok {
+			continue
+		}
+		seen[k] = true
+		if written > 0 {
+			buf.WriteByte(',')
+		}
+		kb, _ := json.Marshal(k)
+		vb, _ := json.Marshal(v)
+		buf.Write(kb)
+		buf.WriteByte(':')
+		buf.Write(vb)
+		written++
+	}
+	buf.WriteByte('}')
+	return buf.Bytes(), nil
+}
+
+func (m *OrderedStringMap) UnmarshalJSON(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		*m = NewOrderedStringMap()
+		return nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	d, ok := tok.(json.Delim)
+	if !ok || d != '{' {
+		return fmt.Errorf("expected JSON object for OrderedStringMap")
+	}
+	out := NewOrderedStringMap()
+	for dec.More() {
+		ktok, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		k, ok := ktok.(string)
+		if !ok {
+			return fmt.Errorf("expected string key in OrderedStringMap")
+		}
+		var v string
+		if err := dec.Decode(&v); err != nil {
+			return err
+		}
+		out = out.Set(k, v)
+	}
+	if _, err := dec.Token(); err != nil && err != io.EOF {
+		return err
+	}
+	*m = out
+	return nil
+}
+
+func WriteFileAtomic(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".config-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpPath := f.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tmpPath)
+		}
+	}()
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		_ = f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmpPath, 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpPath, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
+}
 
 func loadYamlRoot(configPath string) (*yaml.Node, *yaml.Node, error) {
 	raw, err := os.ReadFile(configPath)
@@ -49,10 +178,7 @@ func parseYamlRoot(raw []byte) (*yaml.Node, *yaml.Node, error) {
 }
 
 func saveYamlDocAtomic(configPath string, doc *yaml.Node) error {
-	if err := os.MkdirAll(filepath.Dir(configPath), 0o755); err != nil {
-		return err
-	}
-	var buf strings.Builder
+	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(doc); err != nil {
@@ -61,11 +187,7 @@ func saveYamlDocAtomic(configPath string, doc *yaml.Node) error {
 	if err := enc.Close(); err != nil {
 		return err
 	}
-	tmpPath := configPath + ".tmp"
-	if err := os.WriteFile(tmpPath, []byte(buf.String()), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmpPath, configPath)
+	return WriteFileAtomic(configPath, buf.Bytes())
 }
 
 func derefAlias(n *yaml.Node) *yaml.Node {
@@ -112,11 +234,7 @@ func mapSetScalar(m *yaml.Node, key, tag, val string) {
 	for i := 0; i+1 < len(m.Content); i += 2 {
 		if m.Content[i].Value == key {
 			n := m.Content[i+1]
-			n.Kind = yaml.ScalarNode
-			n.Tag = tag
-			n.Value = val
-			n.Alias = nil
-			n.Content = nil
+			n.Kind, n.Tag, n.Value, n.Alias, n.Content = yaml.ScalarNode, tag, val, nil, nil
 			return
 		}
 	}
@@ -126,11 +244,9 @@ func mapSetScalar(m *yaml.Node, key, tag, val string) {
 	)
 }
 
-func mapSetStr(m *yaml.Node, key, val string) { mapSetScalar(m, key, "!!str", val) }
-func mapSetBool(m *yaml.Node, key string, v bool) {
-	mapSetScalar(m, key, "!!bool", strconv.FormatBool(v))
-}
-func mapSetInt(m *yaml.Node, key string, v int) { mapSetScalar(m, key, "!!int", strconv.Itoa(v)) }
+func mapSetStr(m *yaml.Node, key, val string)  { mapSetScalar(m, key, "!!str", val) }
+func mapSetBool(m *yaml.Node, key string, v bool) { mapSetScalar(m, key, "!!bool", strconv.FormatBool(v)) }
+func mapSetInt(m *yaml.Node, key string, v int)   { mapSetScalar(m, key, "!!int", strconv.Itoa(v)) }
 
 func mapDelete(m *yaml.Node, key string) {
 	if m == nil || m.Kind != yaml.MappingNode {
@@ -155,15 +271,21 @@ func mapSetStrList(m *yaml.Node, key string, items []string) {
 			return
 		}
 	}
-	m.Content = append(m.Content,
-		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
-		seq,
-	)
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, seq)
 }
 
-func mapSetStrMap(m *yaml.Node, key string, entries map[string]string) {
+func mapSetOrderedStrMap(m *yaml.Node, key string, entries OrderedStringMap) {
 	sub := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-	for k, v := range entries {
+	seen := map[string]bool{}
+	for _, k := range entries.Order {
+		if seen[k] {
+			continue
+		}
+		v, ok := entries.Values[k]
+		if !ok {
+			continue
+		}
+		seen[k] = true
 		sub.Content = append(sub.Content,
 			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: k},
 			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: v},
@@ -175,10 +297,7 @@ func mapSetStrMap(m *yaml.Node, key string, entries map[string]string) {
 			return
 		}
 	}
-	m.Content = append(m.Content,
-		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
-		sub,
-	)
+	m.Content = append(m.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, sub)
 }
 
 func nodeStr(m *yaml.Node, key, def string) string {
@@ -231,8 +350,8 @@ func nodeStrList(m *yaml.Node, key string, def []string) []string {
 	return out
 }
 
-func nodeStrMap(m *yaml.Node, key string) map[string]string {
-	out := map[string]string{}
+func nodeOrderedStrMap(m *yaml.Node, key string) OrderedStringMap {
+	out := NewOrderedStringMap()
 	v := derefAlias(mapGet(m, key))
 	if v == nil || v.Kind != yaml.MappingNode {
 		return out
@@ -244,7 +363,7 @@ func nodeStrMap(m *yaml.Node, key string) map[string]string {
 			continue
 		}
 		if val.Kind == yaml.ScalarNode {
-			out[k] = val.Value
+			out = out.Set(k, val.Value)
 		} else if val.Kind == yaml.SequenceNode && len(val.Content) > 0 {
 			parts := make([]string, 0, len(val.Content))
 			for _, item := range val.Content {
@@ -253,7 +372,7 @@ func nodeStrMap(m *yaml.Node, key string) map[string]string {
 					parts = append(parts, item.Value)
 				}
 			}
-			out[k] = strings.Join(parts, ",")
+			out = out.Set(k, strings.Join(parts, ","))
 		}
 	}
 	return out

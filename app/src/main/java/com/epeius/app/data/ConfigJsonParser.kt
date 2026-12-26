@@ -217,7 +217,20 @@ internal fun parseConfigModelJson(jsonStr: String, appearance: AppearanceSetting
             flow = o.optString("flow"),
             username = o.optString("username"),
             privateKey = o.optString("privateKey"),
-            publicKey = o.optString("publicKey")
+            publicKey = o.optString("publicKey"),
+            clientFingerprint = o.optString("clientFingerprint"),
+            alpn = o.optStringList("alpn"),
+            realityPublicKey = o.optString("realityPublicKey"),
+            realityShortId = o.optString("realityShortId"),
+            wsPath = o.optString("wsPath"),
+            wsHost = o.optString("wsHost"),
+            grpcServiceName = o.optString("grpcServiceName"),
+            h2Path = o.optString("h2Path"),
+            h2Host = o.optString("h2Host"),
+            obfs = o.optString("obfs"),
+            obfsPassword = o.optString("obfsPassword"),
+            plugin = o.optString("plugin"),
+            pluginOpts = o.optStringMap("pluginOpts")
         )
     }
 

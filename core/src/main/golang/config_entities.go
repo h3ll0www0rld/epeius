@@ -7,68 +7,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func proxyNodeToYaml(p ProxyNodeConfigJson) *yaml.Node {
-	n := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
-	mapSetStr(n, "name", p.Name)
-	mapSetStr(n, "type", p.Type)
-	mapSetStr(n, "server", p.Server)
-	mapSetInt(n, "port", p.Port)
-	mapSetBool(n, "udp", p.UDP)
-	switch p.Type {
-	case "vless":
-		mapSetStr(n, "uuid", p.UUID)
-		mapSetBool(n, "tls", p.TLS)
-		if p.SNI != "" {
-			mapSetStr(n, "servername", p.SNI)
-		}
-		if p.Flow != "" {
-			mapSetStr(n, "flow", p.Flow)
-		}
-		mapSetBool(n, "skip-cert-verify", p.SkipCertVerify)
-		mapSetStr(n, "network", p.Network)
-	case "vmess":
-		mapSetStr(n, "uuid", p.UUID)
-		mapSetInt(n, "alterId", 0)
-		mapSetStr(n, "cipher", p.Cipher)
-		mapSetBool(n, "tls", p.TLS)
-		if p.SNI != "" {
-			mapSetStr(n, "servername", p.SNI)
-		}
-		mapSetBool(n, "skip-cert-verify", p.SkipCertVerify)
-		mapSetStr(n, "network", p.Network)
-	case "trojan", "hysteria2":
-		mapSetStr(n, "password", p.Password)
-		if p.SNI != "" {
-			mapSetStr(n, "sni", p.SNI)
-		}
-		mapSetBool(n, "skip-cert-verify", p.SkipCertVerify)
-	case "ss":
-		mapSetStr(n, "cipher", p.Cipher)
-		mapSetStr(n, "password", p.Password)
-	case "tuic":
-		mapSetStr(n, "uuid", p.UUID)
-		mapSetStr(n, "password", p.Password)
-		if p.SNI != "" {
-			mapSetStr(n, "sni", p.SNI)
-		}
-		mapSetBool(n, "skip-cert-verify", p.SkipCertVerify)
-	case "wireguard":
-		mapSetStr(n, "private-key", p.PrivateKey)
-		mapSetStr(n, "public-key", p.PublicKey)
-	default:
-		if p.Username != "" {
-			mapSetStr(n, "username", p.Username)
-		}
-		if p.Password != "" {
-			mapSetStr(n, "password", p.Password)
-		}
-		if p.TLS {
-			mapSetBool(n, "tls", true)
-		}
-	}
-	return n
-}
-
 func UpsertProxy(configPath string, oldName string, proxyJson string) error {
 	var p ProxyNodeConfigJson
 	if err := json.Unmarshal([]byte(proxyJson), &p); err != nil {
@@ -101,18 +39,19 @@ func UpsertProxy(configPath string, oldName string, proxyJson string) error {
 	if oldName != "" {
 		matchName = oldName
 	}
-	newNode := proxyNodeToYaml(p)
-	replaced := false
-	for idx, elem := range seq.Content {
-		if nodeStr(elem, "name", "") == matchName {
-			seq.Content[idx] = newNode
-			replaced = true
+	var entry *yaml.Node
+	for _, elem := range seq.Content {
+		resolved := derefAlias(elem)
+		if resolved != nil && resolved.Kind == yaml.MappingNode && nodeStr(resolved, "name", "") == matchName {
+			entry = resolved
 			break
 		}
 	}
-	if !replaced {
-		seq.Content = append(seq.Content, newNode)
+	if entry == nil {
+		entry = &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+		seq.Content = append(seq.Content, entry)
 	}
+	applyProxyNodeToYaml(entry, p)
 	return saveYamlDocAtomic(configPath, doc)
 }
 
@@ -184,7 +123,7 @@ func DeleteProxyProvider(configPath string, name string) error {
 	if err != nil {
 		return err
 	}
-	pp := mapGet(root, "proxy-providers")
+	pp := derefAlias(mapGet(root, "proxy-providers"))
 	if pp != nil {
 		mapDelete(pp, name)
 	}

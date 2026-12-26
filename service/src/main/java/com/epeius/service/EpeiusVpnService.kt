@@ -18,8 +18,6 @@ import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
-import java.net.Inet4Address
-import java.net.InetAddress
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -167,7 +165,7 @@ class EpeiusVpnService : VpnService() {
         val (v4Addr, v4Prefix) = parseCidr(inet4Cidr, "198.18.0.1", 30)
         builder.addAddress(v4Addr, v4Prefix)
         builder.addRoute("0.0.0.0", 0)
-        nextIpv4(v4Addr)?.let { builder.addDnsServer(it) }
+        TunAddressMath.pickSubnetDnsIpv4(v4Addr, v4Prefix)?.let { builder.addDnsServer(it) }
 
         if (ipv6Enabled) {
             val v6Array = cfg.optJSONArray("inet6Address")
@@ -211,17 +209,6 @@ class EpeiusVpnService : VpnService() {
         val prefix = parts.getOrNull(1)?.toIntOrNull() ?: defaultPrefix
         return ip to prefix
     }
-
-    private fun nextIpv4(ip: String): String? = runCatching {
-        val addr = InetAddress.getByName(ip) as? Inet4Address ?: return null
-        val b = addr.address
-        val value = ((b[0].toInt() and 0xFF) shl 24) or
-            ((b[1].toInt() and 0xFF) shl 16) or
-            ((b[2].toInt() and 0xFF) shl 8) or
-            (b[3].toInt() and 0xFF)
-        val next = value + 1
-        "${(next ushr 24) and 0xFF}.${(next ushr 16) and 0xFF}.${(next ushr 8) and 0xFF}.${next and 0xFF}"
-    }.getOrNull()
 
     private fun closeActivePfd() {
         runCatching { activePfd?.close() }

@@ -97,7 +97,9 @@ func fileUpdatedAt(prefix, path, rawURL string) string {
 }
 
 func (c *coreController) proxyProvidersJson() string {
+	c.configMu.Lock()
 	model, _ := ReadConfigModel(c.configPath)
+	c.configMu.Unlock()
 	metaMap := map[string]ProxyProviderJson{}
 	order := make([]string, 0)
 	if model != nil {
@@ -128,42 +130,34 @@ func (c *coreController) proxyProvidersJson() string {
 	}
 	c.offlineMu.Unlock()
 
-	out := make([]providerItem, 0)
-	seen := map[string]bool{}
-	if running {
-		live := tunnel.Providers()
-		for name, prov := range live {
-			if prov.VehicleType().String() == "Compatible" {
+	live := tunnel.Providers()
+	out := make([]providerItem, 0, len(order))
+	for _, name := range order {
+		meta := metaMap[name]
+		if running {
+			if prov, ok := live[name]; ok && prov != nil && prov.VehicleType().String() != "Compatible" {
+				_, updatedAt := extractProviderMeta(prov)
+				if updatedAt == "" {
+					updatedAt = fileUpdatedAt("proxies", meta.Path, meta.URL)
+				}
+				out = append(out, providerItem{
+					Name:                name,
+					VehicleType:         strings.ToLower(prov.VehicleType().String()),
+					URL:                 meta.URL,
+					Path:                meta.Path,
+					Interval:            meta.Interval,
+					HealthCheckEnable:   meta.HealthCheckEnable,
+					HealthCheckURL:      meta.HealthCheckURL,
+					HealthCheckInterval: meta.HealthCheckInterval,
+					Filter:              meta.Filter,
+					ExcludeFilter:       meta.ExcludeFilter,
+					NodeCount:           prov.Count(),
+					UpdatedAt:           updatedAt,
+					Nodes:               collectProviderNodes(prov),
+				})
 				continue
 			}
-			meta := metaMap[name]
-			_, updatedAt := extractProviderMeta(prov)
-			if updatedAt == "" {
-				updatedAt = fileUpdatedAt("proxies", meta.Path, meta.URL)
-			}
-			out = append(out, providerItem{
-				Name:                name,
-				VehicleType:         strings.ToLower(prov.VehicleType().String()),
-				URL:                 meta.URL,
-				Path:                meta.Path,
-				Interval:            meta.Interval,
-				HealthCheckEnable:   meta.HealthCheckEnable,
-				HealthCheckURL:      meta.HealthCheckURL,
-				HealthCheckInterval: meta.HealthCheckInterval,
-				Filter:              meta.Filter,
-				ExcludeFilter:       meta.ExcludeFilter,
-				NodeCount:           prov.Count(),
-				UpdatedAt:           updatedAt,
-				Nodes:               collectProviderNodes(prov),
-			})
-			seen[name] = true
 		}
-	}
-	for _, name := range order {
-		if seen[name] {
-			continue
-		}
-		meta := metaMap[name]
 		count := 0
 		updatedAt := fileUpdatedAt("proxies", meta.Path, meta.URL)
 		nodes := []nodeItem{}
@@ -229,7 +223,10 @@ func (c *coreController) updateProxyProvider(name string) string {
 		return err.Error()
 	}
 	metaMap := map[string]ProxyProviderJson{}
-	if model, mErr := ReadConfigModel(c.configPath); mErr == nil && model != nil {
+	c.configMu.Lock()
+	model, mErr := ReadConfigModel(c.configPath)
+	c.configMu.Unlock()
+	if mErr == nil && model != nil {
 		for _, p := range model.ProxyProviders {
 			metaMap[p.Name] = p
 		}

@@ -70,3 +70,10 @@ type offlineProviderStat struct {
 	updatedAt string
 	nodes     []nodeItem
 }
+
+type logDeltaResponse struct {
+	Epoch    int64          `json:"epoch"`
+	LatestID int64          `json:"latestId"`
+	Reset    bool           `json:"reset"`
+	Entries  []logEntryItem `json:"entries"`
+}

@@ -11,11 +11,9 @@ import (
 )
 
 func (c *coreController) ruleProvidersJson() string {
+	c.configMu.Lock()
 	cfgItems := ReadRuleProvidersFromConfig(c.configPath)
-	cfgMap := make(map[string]RuleProviderConfigItem, len(cfgItems))
-	for _, it := range cfgItems {
-		cfgMap[it.Name] = it
-	}
+	c.configMu.Unlock()
 
 	c.mu.Lock()
 	running := c.running
@@ -38,38 +36,34 @@ func (c *coreController) ruleProvidersJson() string {
 	}
 	c.offlineMu.Unlock()
 
-	out := make([]ruleProviderItem, 0)
-	seen := map[string]bool{}
-	if running {
-		for name, prov := range tunnel.RuleProviders() {
-			meta := cfgMap[name]
-			format, updatedAt := extractProviderMeta(prov)
-			if format == "" {
-				format = meta.Format
-			}
-			if format == "" {
-				format = "yaml"
-			}
-			if updatedAt == "" {
-				updatedAt = fileUpdatedAt("rules", meta.Path, meta.URL)
-			}
-			out = append(out, ruleProviderItem{
-				Name:        name,
-				Behavior:    strings.ToLower(prov.Behavior().String()),
-				Format:      format,
-				VehicleType: strings.ToLower(prov.VehicleType().String()),
-				URL:         meta.URL,
-				Path:        meta.Path,
-				Interval:    meta.Interval,
-				RuleCount:   prov.Count(),
-				UpdatedAt:   updatedAt,
-			})
-			seen[name] = true
-		}
-	}
+	live := tunnel.RuleProviders()
+	out := make([]ruleProviderItem, 0, len(cfgItems))
 	for _, meta := range cfgItems {
-		if seen[meta.Name] {
-			continue
+		if running {
+			if prov, ok := live[meta.Name]; ok && prov != nil {
+				format, updatedAt := extractProviderMeta(prov)
+				if format == "" {
+					format = meta.Format
+				}
+				if format == "" {
+					format = "yaml"
+				}
+				if updatedAt == "" {
+					updatedAt = fileUpdatedAt("rules", meta.Path, meta.URL)
+				}
+				out = append(out, ruleProviderItem{
+					Name:        meta.Name,
+					Behavior:    strings.ToLower(prov.Behavior().String()),
+					Format:      format,
+					VehicleType: strings.ToLower(prov.VehicleType().String()),
+					URL:         meta.URL,
+					Path:        meta.Path,
+					Interval:    meta.Interval,
+					RuleCount:   prov.Count(),
+					UpdatedAt:   updatedAt,
+				})
+				continue
+			}
 		}
 		count := 0
 		updatedAt := fileUpdatedAt("rules", meta.Path, meta.URL)

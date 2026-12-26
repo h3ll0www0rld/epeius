@@ -21,6 +21,7 @@ object CoreHost {
 
     private val vpnServiceRef = AtomicReference<EpeiusVpnService?>(null)
     private val uidPackageCache = LruCache<Int, String>(256)
+    private val tunnelLock = Any()
 
     @Volatile
     var isTunnelRunning: Boolean = false
@@ -70,10 +71,6 @@ object CoreHost {
                             pkg
                         }.getOrDefault("")
                     }
-
-                    override fun onLog(level: String, payload: String) {
-                        // Buffered in Go core; read via AIDL polling
-                    }
                 }
             )
             initialized = true
@@ -113,12 +110,14 @@ object CoreHost {
         ensureInitialized(ctx)
         val err = block()
         if (err.isNotEmpty()) return err
-        return if (isTunnelRunning) reloadTunnel(rebuildTun) else ""
+        return synchronized(tunnelLock) {
+            if (isTunnelRunning) reloadTunnel(rebuildTun) else ""
+        }
     }
 
     fun getCoreVersion(): String = withCore("") { MihomoBridge.nativeGetVersion() }
 
-    fun startTunnel(): String {
+    fun startTunnel(): String = synchronized(tunnelLock) {
         val ctx = appContext ?: return "context null"
         ensureInitialized(ctx)
         if (isTunnelRunning) return ""
@@ -130,38 +129,42 @@ object CoreHost {
         }
         val startErr = MihomoBridge.nativeStart(tunFd)
         if (startErr.isNotEmpty()) {
-            stopTunnel()
+            stopTunnelLocked(ctx)
             return startErr
         }
         isTunnelRunning = true
         return ""
     }
 
-    fun stopTunnel() {
+    fun stopTunnel() = synchronized(tunnelLock) {
         val ctx = appContext ?: return
         ensureInitialized(ctx)
+        stopTunnelLocked(ctx)
+    }
+
+    private fun stopTunnelLocked(ctx: Context) {
         isTunnelRunning = false
         MihomoBridge.nativeStop()
         vpnServiceRef.get()?.closeActiveTun()
         EpeiusVpnService.stop(ctx)
     }
 
-    fun reloadTunnel(rebuildTun: Boolean): String {
+    fun reloadTunnel(rebuildTun: Boolean): String = synchronized(tunnelLock) {
         val ctx = appContext ?: return "context null"
         ensureInitialized(ctx)
         if (!isTunnelRunning) return ""
-        val vpn = vpnServiceRef.get() ?: return stopAndReturn("vpn stopped")
+        val vpn = vpnServiceRef.get() ?: return stopAndReturnLocked(ctx, "vpn stopped")
         return if (rebuildTun) {
-            val dupFd = vpn.rebuildTunAndDupFd() ?: return stopAndReturn("tun establish failed")
+            val dupFd = vpn.rebuildTunAndDupFd() ?: return stopAndReturnLocked(ctx, "tun establish failed")
             MihomoBridge.nativeReload(dupFd)
         } else {
-            val dupFd = vpn.dupActiveFd() ?: return stopAndReturn("tun fd null")
+            val dupFd = vpn.dupActiveFd() ?: return stopAndReturnLocked(ctx, "tun fd null")
             MihomoBridge.nativeReload(dupFd)
         }
     }
 
-    private fun stopAndReturn(msg: String): String {
-        stopTunnel()
+    private fun stopAndReturnLocked(ctx: Context, msg: String): String {
+        stopTunnelLocked(ctx)
         return msg
     }
 
@@ -186,6 +189,10 @@ object CoreHost {
     fun closeConnection(id: String) = withCore(Unit) { MihomoBridge.nativeCloseConnection(id) }
     fun closeAllConnections() = withCore(Unit) { MihomoBridge.nativeCloseAllConnections() }
     fun getLogsJson(): String = withCore("[]") { MihomoBridge.nativeGetLogsJson() }
+    fun getLogsSinceJson(afterId: Long, epoch: Long): String =
+        withCore("{\"epoch\":0,\"latestId\":0,\"reset\":true,\"entries\":[]}") {
+            MihomoBridge.nativeGetLogsSinceJson(afterId, epoch)
+        }
     fun clearLogs() = withCore(Unit) { MihomoBridge.nativeClearLogs() }
     fun setMode(mode: String): Boolean = withCore(false) { MihomoBridge.nativeSetMode(mode) }
     fun readConfigModelJson(): String = withCore("{}") { MihomoBridge.nativeReadConfigModelJson() }
@@ -221,13 +228,17 @@ object CoreHost {
     fun deleteRuleProvider(name: String): String =
         mutateConfigAndReload { MihomoBridge.nativeDeleteRuleProvider(name) }
 
+    fun reorderEntities(kind: String, namesJson: String): String =
+        withCore("context null") { MihomoBridge.nativeReorderEntities(kind, namesJson) }
+
     fun importRawConfig(rawYaml: String): String {
         val ctx = appContext ?: return "context null"
         ensureInitialized(ctx)
-        val validateErr = MihomoBridge.nativeValidateConfig(rawYaml)
-        if (validateErr.isNotEmpty()) return validateErr
-        getConfigFile(ctx).writeText(rawYaml, Charsets.UTF_8)
-        return if (isTunnelRunning) reloadTunnel(true) else ""
+        val err = MihomoBridge.nativeImportRawConfig(rawYaml)
+        if (err.isNotEmpty()) return err
+        return synchronized(tunnelLock) {
+            if (isTunnelRunning) reloadTunnel(true) else ""
+        }
     }
 
     fun importConfigFile(stagedPath: String): String {

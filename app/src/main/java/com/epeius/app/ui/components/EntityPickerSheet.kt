@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -44,6 +45,7 @@ fun MultiEntityPickerSheet(
     title: String,
     candidates: List<String>,
     selected: List<String>,
+    reorderable: Boolean = true,
     onDismiss: () -> Unit,
     onConfirm: (List<String>) -> Unit
 ) {
@@ -55,11 +57,30 @@ fun MultiEntityPickerSheet(
         mutableStateListOf<String>().apply { addAll(selected.distinct()) }
     }
     var query by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
 
-    val filtered = remember(candidates, staleSelected, query) {
+    val canDrag = reorderable && query.isBlank() && chosen.size > 1
+    val dragState = rememberLazyListDragReorderState(
+        listState = listState,
+        canSwap = { fromKey, toKey ->
+            fromKey.toString().startsWith("sel|") && toKey.toString().startsWith("sel|")
+        },
+        onMove = { fromKey, toKey ->
+            val fromItem = fromKey.toString().removePrefix("sel|")
+            val toItem = toKey.toString().removePrefix("sel|")
+            chosen.swapByIndex(chosen.indexOf(fromItem), chosen.indexOf(toItem))
+        },
+        onDragEnd = {}
+    )
+
+    val filteredAll = remember(candidates, staleSelected, query) {
         val all = (staleSelected + candidates).distinct()
         val q = query.trim()
         if (q.isEmpty()) all else all.filter { it.contains(q, ignoreCase = true) }
+    }
+    val unselected = remember(candidates, chosen.toList(), query) {
+        val chosenSet = chosen.toSet()
+        candidates.distinct().filter { it !in chosenSet }
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -96,22 +117,46 @@ fun MultiEntityPickerSheet(
             CompactSearchPill(query = query, onQueryChange = { query = it })
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 120.dp, max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(filtered, key = { it }) { item ->
-                    val isSelected = item in chosen
-                    val isStale = item !in candidateSet
-                    PickerRow(
-                        label = item,
-                        selected = isSelected,
-                        isStale = isStale,
-                        onClick = {
-                            if (isSelected) chosen.remove(item) else chosen.add(item)
-                        }
-                    )
+                if (reorderable && query.isBlank()) {
+                    items(chosen, key = { "sel|$it" }) { item ->
+                        val itemKey = "sel|$item"
+                        PickerRow(
+                            label = item,
+                            selected = true,
+                            isStale = item !in candidateSet,
+                            dragHandle = if (canDrag) {
+                                { DragHandle(state = dragState, itemKey = itemKey) }
+                            } else null,
+                            onClick = { chosen.remove(item) },
+                            modifier = dragReorderModifier(dragState, itemKey)
+                        )
+                    }
+                    items(unselected, key = { "uns|$it" }) { item ->
+                        PickerRow(
+                            label = item,
+                            selected = false,
+                            isStale = false,
+                            onClick = { chosen.add(item) }
+                        )
+                    }
+                } else {
+                    items(filteredAll, key = { "flt|$it" }) { item ->
+                        val isSelected = item in chosen
+                        PickerRow(
+                            label = item,
+                            selected = isSelected,
+                            isStale = item !in candidateSet,
+                            onClick = {
+                                if (isSelected) chosen.remove(item) else chosen.add(item)
+                            }
+                        )
+                    }
                 }
             }
 
@@ -195,7 +240,9 @@ private fun PickerRow(
     label: String,
     selected: Boolean,
     isStale: Boolean,
-    onClick: () -> Unit
+    dragHandle: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val bg = when {
         isStale && selected -> MaterialTheme.colorScheme.errorContainer
@@ -218,14 +265,23 @@ private fun PickerRow(
         shape = PickerRowShape,
         color = bg,
         border = border,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(
+                    start = if (dragHandle != null) 6.dp else 14.dp,
+                    end = 14.dp,
+                    top = 12.dp,
+                    bottom = 12.dp
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (dragHandle != null) {
+                dragHandle()
+                Spacer(modifier = Modifier.width(4.dp))
+            }
             if (isStale) {
                 Icon(
                     imageVector = Icons.Rounded.ErrorOutline,

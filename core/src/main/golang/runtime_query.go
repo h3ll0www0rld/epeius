@@ -73,7 +73,9 @@ func (c *coreController) proxyGroupsJson() string {
 
 	var groups []groupItem
 	if running {
+		c.configMu.Lock()
 		order, icons := ReadGroupIconOrder(c.configPath)
+		c.configMu.Unlock()
 		groups = collectGroupItems(tunnel.Proxies(), order, icons)
 	} else {
 		groups = c.getOfflineGroups()
@@ -104,7 +106,10 @@ func (c *coreController) selectProxy(groupName, nodeName string) bool {
 		return true
 	}
 
-	if model, err := ReadConfigModel(c.configPath); err == nil && model != nil && model.Profile.StoreSelected {
+	c.configMu.Lock()
+	model, err := ReadConfigModel(c.configPath)
+	c.configMu.Unlock()
+	if err == nil && model != nil && model.Profile.StoreSelected {
 		profile.StoreSelected.Store(true)
 		cachefile.Cache().SetSelected(groupName, nodeName)
 	}
@@ -169,7 +174,9 @@ func groupTestURL(p C.Proxy) string {
 // nodeTestURL resolves the test URL of the first group (in config order) containing the node.
 func (c *coreController) nodeTestURL(nodeName string) string {
 	all := tunnel.Proxies()
+	c.configMu.Lock()
 	order, _ := ReadGroupIconOrder(c.configPath)
+	c.configMu.Unlock()
 	for _, name := range order {
 		p, ok := all[name]
 		if !ok || p == nil {
@@ -258,7 +265,9 @@ func (c *coreController) testNodeDelay(nodeName string) int {
 }
 
 func (c *coreController) rulesJson() string {
+	c.configMu.Lock()
 	cfgRules := ReadRulesFromConfig(c.configPath)
+	c.configMu.Unlock()
 	out := make([]ruleItem, 0, len(cfgRules))
 	for _, r := range cfgRules {
 		out = append(out, ruleItem{

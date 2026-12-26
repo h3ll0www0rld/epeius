@@ -13,34 +13,29 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dns
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,9 +51,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.epeius.app.data.DnsUrlCodec
 import com.epeius.app.ui.EpeiusViewModel
 import com.epeius.app.ui.components.CompactSearchPill
+import com.epeius.app.ui.components.DragHandle
 import com.epeius.app.ui.components.EmptyStateIcon
+import com.epeius.app.ui.components.ErrorSnackbarEffect
 import com.epeius.app.ui.components.InstrumentCardShape
 import com.epeius.app.ui.components.MonospaceBadge
+import com.epeius.app.ui.components.dragReorderModifier
+import com.epeius.app.ui.components.rememberLazyListDragReorderState
+import com.epeius.app.ui.components.swapByIndex
 import com.epeius.app.ui.theme.TabularTextStyle
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -73,7 +73,7 @@ fun DnsPolicyScreen(
     val proxyGroups by viewModel.proxyGroups.collectAsStateWithLifecycle()
 
     val policyMap = if (isProxyPolicy) settings.dns.proxyServerNameserverPolicy else settings.dns.nameserverPolicy
-    val entries = remember(policyMap) { policyMap.entries.toList() }
+    val entries = remember(policyMap) { policyMap.entries.map { it.key to it.value } }
     val availablePolicies = remember(groupConfigs, proxyGroups) {
         (groupConfigs.map { it.name } + proxyGroups.map { it.name }).distinct()
     }
@@ -82,12 +82,11 @@ fun DnsPolicyScreen(
     var showAddSheet by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    val filtered = remember(entries, query) {
-        val q = query.trim()
-        if (q.isEmpty()) entries else entries.filter {
-            it.key.contains(q, ignoreCase = true) || it.value.contains(q, ignoreCase = true)
-        }
-    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
+    val working = remember { mutableStateListOf<Pair<String, String>>() }
+
+    ErrorSnackbarEffect(viewModel, snackbarHostState)
 
     val saveMap: (Map<String, String>) -> Unit = { next ->
         viewModel.updateSettings { state ->
@@ -100,11 +99,41 @@ fun DnsPolicyScreen(
         }
     }
 
+    val dragState = rememberLazyListDragReorderState(
+        listState = listState,
+        onMove = { fromKey, toKey ->
+            val fromIdx = working.indexOfFirst { it.first == fromKey }
+            val toIdx = working.indexOfFirst { it.first == toKey }
+            working.swapByIndex(fromIdx, toIdx)
+        },
+        onDragEnd = {
+            val ordered = LinkedHashMap<String, String>(working.size)
+            working.forEach { (k, v) -> ordered[k] = v }
+            saveMap(ordered)
+        }
+    )
+
+    LaunchedEffect(entries, dragState.draggingKey) {
+        if (dragState.draggingKey == null) {
+            working.clear()
+            working.addAll(entries)
+        }
+    }
+
+    val trimmed = query.trim()
+    val canDrag = trimmed.isEmpty() && working.size > 1
+    val filtered = remember(working.toList(), trimmed) {
+        if (trimmed.isEmpty()) working.toList() else working.filter {
+            it.first.contains(trimmed, ignoreCase = true) || it.second.contains(trimmed, ignoreCase = true)
+        }
+    }
+
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -153,11 +182,12 @@ fun DnsPolicyScreen(
                 EmptyStateIcon(icon = Icons.Rounded.Dns)
             } else {
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(filtered, key = { it.key }) { (domain, value) ->
+                    items(filtered, key = { it.first }) { (domain, value) ->
                         val parsedServers = remember(value) {
                             value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
                                 .map { DnsUrlCodec.parse(it) }
@@ -166,31 +196,51 @@ fun DnsPolicyScreen(
                             onClick = { editingEntry = domain to value },
                             shape = InstrumentCardShape,
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = dragReorderModifier(
+                                state = dragState,
+                                itemKey = domain,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         ) {
-                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
-                                Text(
-                                    text = domain,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    parsedServers.forEach { spec ->
-                                        MonospaceBadge(
-                                            text = "${spec.protocol.label} ${spec.host}",
-                                            accent = spec.h3
-                                        )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = if (canDrag) 6.dp else 14.dp,
+                                        end = 14.dp,
+                                        top = 11.dp,
+                                        bottom = 11.dp
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (canDrag) {
+                                    DragHandle(state = dragState, itemKey = domain)
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = domain,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        parsedServers.forEach { spec ->
+                                            MonospaceBadge(
+                                                text = "${spec.protocol.label} ${spec.host}",
+                                                accent = spec.h3
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    item { Spacer(modifier = Modifier.navigationBarsPadding()) }
+                    item(key = "bottom_spacer") { Spacer(modifier = Modifier.navigationBarsPadding()) }
                 }
             }
         }
@@ -216,140 +266,16 @@ fun DnsPolicyScreen(
             availablePolicies = availablePolicies,
             onDismiss = { editingEntry = null },
             onSave = { k, v ->
-                saveMap(LinkedHashMap(policyMap).apply {
-                    if (k != oldKey) remove(oldKey)
-                    put(k, v)
-                })
+                val next = LinkedHashMap<String, String>()
+                policyMap.forEach { (ek, ev) ->
+                    if (ek == oldKey) next[k] = v else if (ek != k) next[ek] = ev
+                }
+                saveMap(next)
                 editingEntry = null
             },
             onDelete = {
                 saveMap(LinkedHashMap(policyMap).apply { remove(oldKey) })
                 editingEntry = null
-            }
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DnsPolicyEditorSheet(
-    initialKey: String,
-    initialValue: String,
-    availablePolicies: List<String>,
-    onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit,
-    onDelete: (() -> Unit)? = null
-) {
-    var domain by remember(initialKey) { mutableStateOf(initialKey) }
-    val servers = remember(initialValue) {
-        mutableStateListOf<String>().apply {
-            addAll(initialValue.split(',').map { it.trim() }.filter { it.isNotEmpty() })
-        }
-    }
-    var editingServerIndex by remember { mutableStateOf<Int?>(null) }
-    var showAddServer by remember { mutableStateOf(false) }
-
-    val canSave = domain.isNotBlank() && servers.isNotEmpty()
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = if (initialKey.isEmpty()) "添加策略" else "编辑策略",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-
-            OutlinedTextField(
-                value = domain,
-                onValueChange = { domain = it },
-                label = { Text("域名 / GeoSite") },
-                singleLine = true,
-                textStyle = TabularTextStyle,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "DNS 服务器",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                FilledTonalIconButton(
-                    onClick = { showAddServer = true },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                }
-            }
-
-            servers.forEachIndexed { idx, url ->
-                DnsServerCard(
-                    rawUrl = url,
-                    onClick = { editingServerIndex = idx }
-                )
-            }
-
-            Button(
-                enabled = canSave,
-                onClick = { onSave(domain.trim(), servers.joinToString(",")) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("保存")
-            }
-
-            if (initialKey.isNotEmpty() && onDelete != null) {
-                Button(
-                    onClick = onDelete,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("删除")
-                }
-            }
-        }
-    }
-
-    if (showAddServer) {
-        DnsEditorSheet(
-            initialUrl = null,
-            availablePolicies = availablePolicies,
-            onDismiss = { showAddServer = false },
-            onSave = { url ->
-                servers.add(url)
-                showAddServer = false
-            }
-        )
-    }
-
-    editingServerIndex?.let { idx ->
-        val current = servers.getOrNull(idx) ?: return@let
-        DnsEditorSheet(
-            initialUrl = current,
-            availablePolicies = availablePolicies,
-            onDismiss = { editingServerIndex = null },
-            onSave = { url ->
-                if (idx in servers.indices) servers[idx] = url
-                editingServerIndex = null
-            },
-            onDelete = {
-                if (idx in servers.indices) servers.removeAt(idx)
-                editingServerIndex = null
             }
         )
     }

@@ -22,6 +22,7 @@ interface IEpeiusService {
     void closeConnection(String id);
     void closeAllConnections();
     String getLogsJson();
+    String getLogsSinceJson(long afterId, long epoch);
     void clearLogs();
     boolean setMode(String mode);
 
@@ -36,6 +37,7 @@ interface IEpeiusService {
     String saveRulesJson(String rulesJson);
     String upsertRuleProviderJson(String oldName, String providerJson);
     String deleteRuleProvider(String name);
+    String reorderEntities(String kind, String namesJson);
     String importRawConfig(String rawYaml);
     String importConfigFile(String stagedPath);
     String exportRawConfig();

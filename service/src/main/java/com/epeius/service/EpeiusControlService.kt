@@ -30,6 +30,8 @@ class EpeiusControlService : Service() {
         override fun closeConnection(id: String) = CoreHost.closeConnection(id)
         override fun closeAllConnections() = CoreHost.closeAllConnections()
         override fun getLogsJson(): String = CoreHost.getLogsJson()
+        override fun getLogsSinceJson(afterId: Long, epoch: Long): String =
+            CoreHost.getLogsSinceJson(afterId, epoch)
         override fun clearLogs() = CoreHost.clearLogs()
         override fun setMode(mode: String): Boolean = CoreHost.setMode(mode)
         override fun readConfigModelJson(): String = CoreHost.readConfigModelJson()
@@ -48,6 +50,8 @@ class EpeiusControlService : Service() {
         override fun upsertRuleProviderJson(oldName: String, providerJson: String): String =
             CoreHost.upsertRuleProviderJson(oldName, providerJson)
         override fun deleteRuleProvider(name: String): String = CoreHost.deleteRuleProvider(name)
+        override fun reorderEntities(kind: String, namesJson: String): String =
+            CoreHost.reorderEntities(kind, namesJson)
         override fun importRawConfig(rawYaml: String): String = CoreHost.importRawConfig(rawYaml)
         override fun importConfigFile(stagedPath: String): String =
             CoreHost.importConfigFile(stagedPath)

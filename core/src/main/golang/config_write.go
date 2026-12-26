@@ -94,12 +94,12 @@ func PatchSettings(configPath string, settingsJson string) error {
 	mapSetStrList(d, "default-nameserver", in.Dns.DefaultNameserver)
 	mapSetStrList(d, "nameserver", in.Dns.Nameserver)
 	mapSetStrList(d, "proxy-server-nameserver", in.Dns.ProxyServerNameserver)
-	mapSetStrMap(d, "proxy-server-nameserver-policy", in.Dns.ProxyServerNameserverPolicy)
+	mapSetOrderedStrMap(d, "proxy-server-nameserver-policy", in.Dns.ProxyServerNameserverPolicy)
 	mapSetStrList(d, "direct-nameserver", in.Dns.DirectNameserver)
 	mapSetBool(d, "direct-nameserver-follow-policy", in.Dns.DirectNameserverFollowPolicy)
 	mapSetStrList(d, "fallback", in.Dns.Fallback)
 	mapSetBool(d, "fallback-lazy-query", in.Dns.FallbackLazyQuery)
-	mapSetStrMap(d, "nameserver-policy", in.Dns.NameserverPolicy)
+	mapSetOrderedStrMap(d, "nameserver-policy", in.Dns.NameserverPolicy)
 	ff := mapEnsureSubmap(d, "fallback-filter")
 	mapSetBool(ff, "geoip", in.Dns.FallbackFilter.GeoIP)
 	mapSetStr(ff, "geoip-code", in.Dns.FallbackFilter.GeoIPCode)
@@ -168,7 +168,7 @@ func PatchSettings(configPath string, settingsJson string) error {
 	mapSetStrList(quicSniff, "ports", in.Sniffer.QUICPorts)
 
 	// Hosts
-	mapSetStrMap(root, "hosts", in.Hosts)
+	mapSetOrderedStrMap(root, "hosts", in.Hosts)
 
 	// Profile
 	pf := mapEnsureSubmap(root, "profile")
@@ -195,6 +195,7 @@ func PatchSettings(configPath string, settingsJson string) error {
 	mapSetStr(tlsNode, "client-auth-type", in.Tls.ClientAuthType)
 	mapSetStr(tlsNode, "client-auth-cert", in.Tls.ClientAuthCert)
 	mapSetStr(tlsNode, "ech-key", in.Tls.EchKey)
+	// Intentional Mihomo v1.19.35 upstream spelling ("custom-certifactes")
 	mapSetStrList(tlsNode, "custom-certifactes", in.Tls.CustomCertificates)
 
 	// Experimental

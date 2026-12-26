@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -21,17 +23,67 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.epeius.app.data.DnsProtocol
 import com.epeius.app.data.DnsUrlCodec
+import com.epeius.app.ui.components.DragHandle
 import com.epeius.app.ui.components.InstrumentCardShape
+import com.epeius.app.ui.components.LazyListDragReorderState
 import com.epeius.app.ui.components.MonospaceBadge
 import com.epeius.app.ui.components.PolicyPill
+import com.epeius.app.ui.components.dragReorderModifier
 import com.epeius.app.ui.theme.TabularTextStyle
+
+internal data class DnsEditTarget(
+    val slot: String,
+    val index: Int?,
+    val initialUrl: String?
+)
+
+internal data class DnsSlotEntry(
+    val id: Long,
+    val url: String
+)
+
+internal fun dnsItemKey(slotKey: String, id: Long): String = "dns|$slotKey|$id"
+
+internal fun LazyListScope.dnsSlotSection(
+    title: String,
+    slotKey: String,
+    entries: List<DnsSlotEntry>,
+    dragState: LazyListDragReorderState,
+    onEdit: (index: Int?, url: String?) -> Unit
+) {
+    item(key = "dns_hdr_$slotKey", contentType = "dns_header") {
+        DnsSlotHeader(
+            title = title,
+            count = entries.size,
+            onAdd = { onEdit(null, null) }
+        )
+    }
+    itemsIndexed(
+        items = entries,
+        key = { _, entry -> dnsItemKey(slotKey, entry.id) },
+        contentType = { _, _ -> "dns_card" }
+    ) { idx, entry ->
+        val itemKey = dnsItemKey(slotKey, entry.id)
+        DnsServerCard(
+            rawUrl = entry.url,
+            onClick = { onEdit(idx, entry.url) },
+            dragHandle = if (entries.size > 1) {
+                { DragHandle(state = dragState, itemKey = itemKey) }
+            } else null,
+            modifier = dragReorderModifier(
+                state = dragState,
+                itemKey = itemKey,
+                modifier = Modifier.padding(top = if (idx > 0) 6.dp else 0.dp)
+            )
+        )
+    }
+}
 
 @Composable
 internal fun DnsSlotHeader(
@@ -85,6 +137,7 @@ internal fun DnsSlotHeader(
 internal fun DnsServerCard(
     rawUrl: String,
     onClick: () -> Unit,
+    dragHandle: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val spec = remember(rawUrl) { DnsUrlCodec.parse(rawUrl) }
@@ -101,9 +154,18 @@ internal fun DnsServerCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 11.dp),
+                .padding(
+                    start = if (dragHandle != null) 6.dp else 14.dp,
+                    end = 14.dp,
+                    top = 11.dp,
+                    bottom = 11.dp
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (dragHandle != null) {
+                dragHandle()
+                Spacer(modifier = Modifier.width(4.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = spec.host.ifEmpty { rawUrl },

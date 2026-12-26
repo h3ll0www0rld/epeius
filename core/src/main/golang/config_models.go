@@ -5,7 +5,7 @@ type ConfigModelJson struct {
 	Dns            DnsSettingsJson        `json:"dns"`
 	Tun            TunSettingsJson        `json:"tun"`
 	Sniffer        SnifferSettingsJson    `json:"sniffer"`
-	Hosts          map[string]string      `json:"hosts"`
+	Hosts          OrderedStringMap       `json:"hosts"`
 	GeoData        GeoDataSettingsJson    `json:"geodata"`
 	Profile        ProfileSettingsJson    `json:"profile"`
 	Ntp            NtpSettingsJson        `json:"ntp"`
@@ -71,13 +71,13 @@ type DnsSettingsJson struct {
 	DefaultNameserver            []string           `json:"defaultNameserver"`
 	Nameserver                   []string           `json:"nameserver"`
 	ProxyServerNameserver        []string           `json:"proxyServerNameserver"`
-	ProxyServerNameserverPolicy  map[string]string  `json:"proxyServerNameserverPolicy"`
+	ProxyServerNameserverPolicy  OrderedStringMap   `json:"proxyServerNameserverPolicy"`
 	DirectNameserver             []string           `json:"directNameserver"`
 	DirectNameserverFollowPolicy bool               `json:"directNameserverFollowPolicy"`
 	Fallback                     []string           `json:"fallback"`
 	FallbackLazyQuery            bool               `json:"fallbackLazyQuery"`
 	FallbackFilter               FallbackFilterJson `json:"fallbackFilter"`
-	NameserverPolicy             map[string]string  `json:"nameserverPolicy"`
+	NameserverPolicy             OrderedStringMap   `json:"nameserverPolicy"`
 }
 
 type TunSettingsJson struct {
@@ -162,22 +162,35 @@ type ExperimentalJson struct {
 }
 
 type ProxyNodeConfigJson struct {
-	Name           string `json:"name"`
-	Type           string `json:"type"`
-	Server         string `json:"server"`
-	Port           int    `json:"port"`
-	UDP            bool   `json:"udp"`
-	UUID           string `json:"uuid"`
-	Password       string `json:"password"`
-	Cipher         string `json:"cipher"`
-	TLS            bool   `json:"tls"`
-	SNI            string `json:"sni"`
-	SkipCertVerify bool   `json:"skipCertVerify"`
-	Network        string `json:"network"`
-	Flow           string `json:"flow"`
-	Username       string `json:"username"`
-	PrivateKey     string `json:"privateKey"`
-	PublicKey      string `json:"publicKey"`
+	Name              string           `json:"name"`
+	Type              string           `json:"type"`
+	Server            string           `json:"server"`
+	Port              int              `json:"port"`
+	UDP               bool             `json:"udp"`
+	UUID              string           `json:"uuid"`
+	Password          string           `json:"password"`
+	Cipher            string           `json:"cipher"`
+	TLS               bool             `json:"tls"`
+	SNI               string           `json:"sni"`
+	SkipCertVerify    bool             `json:"skipCertVerify"`
+	Network           string           `json:"network"`
+	Flow              string           `json:"flow"`
+	Username          string           `json:"username"`
+	PrivateKey        string           `json:"privateKey"`
+	PublicKey         string           `json:"publicKey"`
+	ClientFingerprint string           `json:"clientFingerprint"`
+	ALPN              []string         `json:"alpn"`
+	RealityPublicKey  string           `json:"realityPublicKey"`
+	RealityShortID    string           `json:"realityShortId"`
+	WSPath            string           `json:"wsPath"`
+	WSHost            string           `json:"wsHost"`
+	GRPCServiceName   string           `json:"grpcServiceName"`
+	H2Path            string           `json:"h2Path"`
+	H2Host            string           `json:"h2Host"`
+	Obfs              string           `json:"obfs"`
+	ObfsPassword      string           `json:"obfsPassword"`
+	Plugin            string           `json:"plugin"`
+	PluginOpts        OrderedStringMap `json:"pluginOpts"`
 }
 
 type ProxyProviderJson struct {
@@ -280,9 +293,9 @@ func defaultConfigModel() ConfigModelJson {
 			Fallback:                    []string{},
 			FakeIPFilter:                []string{},
 			ProxyServerNameserver:       []string{},
-			ProxyServerNameserverPolicy: map[string]string{},
+			ProxyServerNameserverPolicy: NewOrderedStringMap(),
 			DirectNameserver:            []string{},
-			NameserverPolicy:            map[string]string{},
+			NameserverPolicy:            NewOrderedStringMap(),
 			FallbackFilter: FallbackFilterJson{
 				GeoIP:     true,
 				GeoIPCode: "CN",
@@ -320,7 +333,7 @@ func defaultConfigModel() ConfigModelJson {
 			SkipSrcAddress:      []string{},
 			SkipDstAddress:      []string{},
 		},
-		Hosts: map[string]string{},
+		Hosts: NewOrderedStringMap(),
 		GeoData: GeoDataSettingsJson{
 			GeodataLoader:     "memconservative",
 			GeositeMatcher:    "succinct",

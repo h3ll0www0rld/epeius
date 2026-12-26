@@ -112,6 +112,11 @@ class EpeiusViewModel(application: Application) : AndroidViewModel(application) 
     fun closeConnection(id: String) = runtime.closeConnection(id)
     fun closeAllConnections() = runtime.closeAllConnections()
     fun clearLogs() = runtime.clearLogs()
+    fun setActivityScreenActive(active: Boolean) = runtime.setActivityScreenActive(active)
+    fun reorderProxyProviders(names: List<String>) = runtime.reorderProxyProviders(names)
+    fun reorderProxyGroups(names: List<String>) = runtime.reorderProxyGroups(names)
+    fun reorderCustomProxies(names: List<String>) = runtime.reorderCustomProxies(names)
+    fun reorderRuleProviders(names: List<String>) = runtime.reorderRuleProviders(names)
     fun updateSettings(transform: (MihomoSettingsState) -> MihomoSettingsState) =
         runtime.updateSettings(transform)
 
@@ -125,23 +130,30 @@ class EpeiusViewModel(application: Application) : AndroidViewModel(application) 
     fun importConfig(uri: Uri, onDone: (String) -> Unit = {}) {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            val stageFile = File(app.cacheDir, "import_stage.yaml")
+            var stageFile: File? = null
             val stageErr = withContext(Dispatchers.IO) {
                 runCatching {
+                    val temp = File.createTempFile("import_stage_", ".yaml", app.cacheDir)
+                    stageFile = temp
                     val input = app.contentResolver.openInputStream(uri)
                         ?: return@runCatching "读取失败"
                     input.use { src ->
-                        stageFile.outputStream().use { dst -> src.copyTo(dst) }
+                        temp.outputStream().use { dst -> src.copyTo(dst) }
                     }
                     ""
                 }.getOrElse { it.message ?: "读取失败" }
             }
-            if (stageErr.isNotEmpty()) {
-                onDone(stageErr)
+            val file = stageFile
+            if (stageErr.isNotEmpty() || file == null) {
+                runCatching { file?.delete() }
+                onDone(stageErr.ifEmpty { "读取失败" })
                 return@launch
             }
-            val err = runtime.importConfigFile(stageFile.absolutePath)
-            runCatching { if (stageFile.exists()) stageFile.delete() }
+            val err = try {
+                runtime.importConfigFile(file.absolutePath)
+            } finally {
+                runCatching { if (file.exists()) file.delete() }
+            }
             refreshConfigMeta()
             onDone(err)
         }

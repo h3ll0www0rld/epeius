@@ -13,6 +13,13 @@ import com.epeius.app.data.model.RuleUi
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal data class LogDelta(
+    val epoch: Long,
+    val latestId: Long,
+    val reset: Boolean,
+    val entries: List<LogEntryUi>
+)
+
 internal object RuntimeJsonCodec {
     fun proxyToJson(p: ProxyNodeConfig): JSONObject = JSONObject().apply {
         put("name", p.name)
@@ -31,6 +38,19 @@ internal object RuntimeJsonCodec {
         put("username", p.username)
         put("privateKey", p.privateKey)
         put("publicKey", p.publicKey)
+        put("clientFingerprint", p.clientFingerprint)
+        put("alpn", JSONArray(p.alpn))
+        put("realityPublicKey", p.realityPublicKey)
+        put("realityShortId", p.realityShortId)
+        put("wsPath", p.wsPath)
+        put("wsHost", p.wsHost)
+        put("grpcServiceName", p.grpcServiceName)
+        put("h2Path", p.h2Path)
+        put("h2Host", p.h2Host)
+        put("obfs", p.obfs)
+        put("obfsPassword", p.obfsPassword)
+        put("plugin", p.plugin)
+        put("pluginOpts", JSONObject(p.pluginOpts))
     }
 
     fun providerToJson(p: ProxyProviderUi): JSONObject = JSONObject().apply {
@@ -188,25 +208,45 @@ internal object RuntimeJsonCodec {
         }
     }
 
-    fun parseLogs(jsonStr: String): List<LogEntryUi> {
-        val arr = JSONArray(jsonStr)
-        return List(arr.length()) { i ->
-            val o = arr.getJSONObject(i)
-            val level = when (o.optString("level").uppercase()) {
-                "DEBUG" -> LogLevel.DEBUG
-                "WARNING", "WARN" -> LogLevel.WARNING
-                "ERROR" -> LogLevel.ERROR
-                else -> LogLevel.INFO
-            }
-            LogEntryUi(
-                id = o.optLong("id", i.toLong()),
-                timestamp = o.optString("timestamp"),
-                level = level,
-                payload = o.optString("payload")
-            )
-        }
+    fun parseLogs(jsonStr: String): List<LogEntryUi> =
+        parseLogArray(JSONArray(jsonStr))
+
+    fun parseLogsDelta(jsonStr: String): LogDelta {
+        val obj = JSONObject(jsonStr)
+        val arr = obj.optJSONArray("entries") ?: JSONArray()
+        return LogDelta(
+            epoch = obj.optLong("epoch", 0L),
+            latestId = obj.optLong("latestId", 0L),
+            reset = obj.optBoolean("reset", false),
+            entries = parseLogArray(arr)
+        )
     }
 
+    private fun parseLogArray(arr: JSONArray): List<LogEntryUi> = List(arr.length()) { i ->
+        val o = arr.getJSONObject(i)
+        val level = when (o.optString("level").uppercase()) {
+            "DEBUG" -> LogLevel.DEBUG
+            "WARNING", "WARN" -> LogLevel.WARNING
+            "ERROR" -> LogLevel.ERROR
+            else -> LogLevel.INFO
+        }
+        LogEntryUi(
+            id = o.optLong("id", i.toLong()),
+            timestamp = o.optString("timestamp"),
+            level = level,
+            payload = o.optString("payload")
+        )
+    }
+
+}
+
+internal fun <T> reorderByNames(list: List<T>, names: List<String>, nameOf: (T) -> String): List<T> {
+    val map = list.associateBy(nameOf)
+    val out = ArrayList<T>(list.size)
+    val used = HashSet<String>()
+    names.forEach { n -> if (used.add(n)) map[n]?.let(out::add) }
+    list.forEach { item -> if (used.add(nameOf(item))) out.add(item) }
+    return out
 }
 
 internal fun JSONObject.optStringList(key: String): List<String> {

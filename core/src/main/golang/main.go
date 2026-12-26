@@ -38,13 +38,6 @@ func goInit(homeDir *C.char, configPath *C.char) {
 			defer C.free(unsafe.Pointer(res))
 			return C.GoString(res)
 		},
-		func(level, payload string) {
-			cLvl := C.CString(level)
-			cPld := C.CString(payload)
-			C.epeius_on_log(cLvl, cPld)
-			C.free(unsafe.Pointer(cLvl))
-			C.free(unsafe.Pointer(cPld))
-		},
 	)
 }
 
@@ -153,6 +146,11 @@ func goGetLogsJson() *C.char {
 	return C.CString(core.logsJson())
 }
 
+//export goGetLogsSinceJson
+func goGetLogsSinceJson(afterID C.longlong, epoch C.longlong) *C.char {
+	return C.CString(core.logsSinceJson(int64(afterID), int64(epoch)))
+}
+
 //export goClearLogs
 func goClearLogs() {
 	core.clearLogs()
@@ -168,7 +166,9 @@ func goSetMode(mode *C.char) C.int {
 
 //export goReadConfigModelJson
 func goReadConfigModelJson() *C.char {
+	core.configMu.Lock()
 	m, err := ReadConfigModel(core.configPath)
+	core.configMu.Unlock()
 	if err != nil {
 		return C.CString("{}")
 	}
@@ -178,7 +178,9 @@ func goReadConfigModelJson() *C.char {
 
 //export goReadTunBootConfigJson
 func goReadTunBootConfigJson() *C.char {
+	core.configMu.Lock()
 	cfg, err := ReadTunBootConfig(core.configPath)
+	core.configMu.Unlock()
 	if err != nil {
 		return C.CString("{}")
 	}
@@ -186,95 +188,89 @@ func goReadTunBootConfigJson() *C.char {
 	return C.CString(string(b))
 }
 
-//export goPatchSettingsJson
-func goPatchSettingsJson(settingsJson *C.char) *C.char {
-	if err := PatchSettings(core.configPath, C.GoString(settingsJson)); err != nil {
+func mutateConfigLocked(fn func() error, syncLog bool) *C.char {
+	core.configMu.Lock()
+	err := fn()
+	core.configMu.Unlock()
+	if err != nil {
 		return C.CString(err.Error())
 	}
-	core.syncLogLevelFromConfig()
+	if syncLog {
+		core.syncLogLevelFromConfig()
+	}
 	core.invalidateOfflineCache()
 	return C.CString("")
+}
+
+//export goPatchSettingsJson
+func goPatchSettingsJson(settingsJson *C.char) *C.char {
+	js := C.GoString(settingsJson)
+	return mutateConfigLocked(func() error { return PatchSettings(core.configPath, js) }, true)
 }
 
 //export goUpsertProxyJson
 func goUpsertProxyJson(oldName *C.char, proxyJson *C.char) *C.char {
-	if err := UpsertProxy(core.configPath, C.GoString(oldName), C.GoString(proxyJson)); err != nil {
-		return C.CString(err.Error())
-	}
-	core.invalidateOfflineCache()
-	return C.CString("")
+	old, js := C.GoString(oldName), C.GoString(proxyJson)
+	return mutateConfigLocked(func() error { return UpsertProxy(core.configPath, old, js) }, false)
 }
 
 //export goDeleteProxy
 func goDeleteProxy(name *C.char) *C.char {
-	if err := DeleteProxy(core.configPath, C.GoString(name)); err != nil {
-		return C.CString(err.Error())
-	}
-	core.invalidateOfflineCache()
-	return C.CString("")
+	n := C.GoString(name)
+	return mutateConfigLocked(func() error { return DeleteProxy(core.configPath, n) }, false)
 }
 
 //export goUpsertProxyProviderJson
 func goUpsertProxyProviderJson(oldName *C.char, providerJson *C.char) *C.char {
-	if err := UpsertProxyProvider(core.configPath, C.GoString(oldName), C.GoString(providerJson)); err != nil {
-		return C.CString(err.Error())
-	}
-	core.invalidateOfflineCache()
-	return C.CString("")
+	old, js := C.GoString(oldName), C.GoString(providerJson)
+	return mutateConfigLocked(func() error { return UpsertProxyProvider(core.configPath, old, js) }, false)
 }
 
 //export goDeleteProxyProvider
 func goDeleteProxyProvider(name *C.char) *C.char {
-	if err := DeleteProxyProvider(core.configPath, C.GoString(name)); err != nil {
-		return C.CString(err.Error())
-	}
-	core.invalidateOfflineCache()
-	return C.CString("")
+	n := C.GoString(name)
+	return mutateConfigLocked(func() error { return DeleteProxyProvider(core.configPath, n) }, false)
 }
 
 //export goUpsertProxyGroupJson
 func goUpsertProxyGroupJson(oldName *C.char, groupJson *C.char) *C.char {
-	if err := UpsertProxyGroup(core.configPath, C.GoString(oldName), C.GoString(groupJson)); err != nil {
-		return C.CString(err.Error())
-	}
-	core.invalidateOfflineCache()
-	return C.CString("")
+	old, js := C.GoString(oldName), C.GoString(groupJson)
+	return mutateConfigLocked(func() error { return UpsertProxyGroup(core.configPath, old, js) }, false)
 }
 
 //export goDeleteProxyGroup
 func goDeleteProxyGroup(name *C.char) *C.char {
-	if err := DeleteProxyGroup(core.configPath, C.GoString(name)); err != nil {
-		return C.CString(err.Error())
-	}
-	core.invalidateOfflineCache()
-	return C.CString("")
+	n := C.GoString(name)
+	return mutateConfigLocked(func() error { return DeleteProxyGroup(core.configPath, n) }, false)
 }
 
 //export goSaveRulesJson
 func goSaveRulesJson(rulesJson *C.char) *C.char {
-	if err := SaveRules(core.configPath, C.GoString(rulesJson)); err != nil {
-		return C.CString(err.Error())
-	}
-	core.invalidateOfflineCache()
-	return C.CString("")
+	js := C.GoString(rulesJson)
+	return mutateConfigLocked(func() error { return SaveRules(core.configPath, js) }, false)
 }
 
 //export goUpsertRuleProviderJson
 func goUpsertRuleProviderJson(oldName *C.char, providerJson *C.char) *C.char {
-	if err := UpsertRuleProvider(core.configPath, C.GoString(oldName), C.GoString(providerJson)); err != nil {
-		return C.CString(err.Error())
-	}
-	core.invalidateOfflineCache()
-	return C.CString("")
+	old, js := C.GoString(oldName), C.GoString(providerJson)
+	return mutateConfigLocked(func() error { return UpsertRuleProvider(core.configPath, old, js) }, false)
 }
 
 //export goDeleteRuleProvider
 func goDeleteRuleProvider(name *C.char) *C.char {
-	if err := DeleteRuleProvider(core.configPath, C.GoString(name)); err != nil {
-		return C.CString(err.Error())
-	}
-	core.invalidateOfflineCache()
-	return C.CString("")
+	n := C.GoString(name)
+	return mutateConfigLocked(func() error { return DeleteRuleProvider(core.configPath, n) }, false)
+}
+
+//export goReorderEntities
+func goReorderEntities(kind *C.char, namesJson *C.char) *C.char {
+	k, js := C.GoString(kind), C.GoString(namesJson)
+	return mutateConfigLocked(func() error { return ReorderEntities(core.configPath, k, js) }, false)
+}
+
+//export goImportRawConfig
+func goImportRawConfig(rawYaml *C.char) *C.char {
+	return C.CString(core.importRawConfig(C.GoString(rawYaml)))
 }
 
 //export goValidateConfig

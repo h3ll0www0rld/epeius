@@ -7,7 +7,6 @@ extern "C" {
 
 int epeius_protect_fd(int fd);
 char *epeius_resolve_package_name(int protocol, const char *src_ip, int src_port, const char *dst_ip, int dst_port);
-void epeius_on_log(const char *level, const char *payload);
 
 #ifdef __cplusplus
 }

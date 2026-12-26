@@ -28,6 +28,7 @@ extern char *goGetConnectionsJson(void);
 extern void goCloseConnection(char *id);
 extern void goCloseAllConnections(void);
 extern char *goGetLogsJson(void);
+extern char *goGetLogsSinceJson(long long afterId, long long epoch);
 extern void goClearLogs(void);
 extern int goSetMode(char *mode);
 extern char *goReadConfigModelJson(void);
@@ -42,6 +43,8 @@ extern char *goDeleteProxyGroup(char *name);
 extern char *goSaveRulesJson(char *rulesJson);
 extern char *goUpsertRuleProviderJson(char *oldName, char *providerJson);
 extern char *goDeleteRuleProvider(char *name);
+extern char *goReorderEntities(char *kind, char *namesJson);
+extern char *goImportRawConfig(char *rawYaml);
 extern char *goValidateConfig(char *rawYaml);
 
 static jstring wrap_and_free(JNIEnv *env, char *str) {
@@ -218,6 +221,11 @@ JNIEXPORT jstring JNICALL BRIDGE(nativeGetLogsJson)(JNIEnv *env, jobject thiz) {
     return call_go_str0(env, goGetLogsJson);
 }
 
+JNIEXPORT jstring JNICALL BRIDGE(nativeGetLogsSinceJson)(JNIEnv *env, jobject thiz, jlong afterId, jlong epoch) {
+    (void)thiz;
+    return wrap_and_free(env, goGetLogsSinceJson((long long)afterId, (long long)epoch));
+}
+
 JNIEXPORT void JNICALL BRIDGE(nativeClearLogs)(JNIEnv *env, jobject thiz) {
     (void)env;
     (void)thiz;
@@ -287,6 +295,16 @@ JNIEXPORT jstring JNICALL BRIDGE(nativeUpsertRuleProviderJson)(JNIEnv *env, jobj
 JNIEXPORT jstring JNICALL BRIDGE(nativeDeleteRuleProvider)(JNIEnv *env, jobject thiz, jstring name) {
     (void)thiz;
     return call_go_str1(env, name, goDeleteRuleProvider);
+}
+
+JNIEXPORT jstring JNICALL BRIDGE(nativeReorderEntities)(JNIEnv *env, jobject thiz, jstring kind, jstring namesJson) {
+    (void)thiz;
+    return call_go_str2(env, kind, namesJson, goReorderEntities);
+}
+
+JNIEXPORT jstring JNICALL BRIDGE(nativeImportRawConfig)(JNIEnv *env, jobject thiz, jstring rawYaml) {
+    (void)thiz;
+    return call_go_str1(env, rawYaml, goImportRawConfig);
 }
 
 JNIEXPORT jstring JNICALL BRIDGE(nativeValidateConfig)(JNIEnv *env, jobject thiz, jstring rawYaml) {

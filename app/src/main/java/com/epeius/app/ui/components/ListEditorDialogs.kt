@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -37,7 +38,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.epeius.app.ui.theme.TabularTextStyle
 
-private val EditingRowShape = RoundedCornerShape(8.dp)
+internal val EditingRowShape = RoundedCornerShape(8.dp)
+
+private data class EditableStringRow(val id: Long, val value: String)
 
 @Composable
 fun StringListEditorDialog(
@@ -46,21 +49,38 @@ fun StringListEditorDialog(
     onDismiss: () -> Unit,
     onConfirm: (List<String>) -> Unit
 ) {
-    val editable = remember(items) { mutableStateListOf<String>().apply { addAll(items) } }
+    val nextId = remember(items) { longArrayOf(0L) }
+    val editable = remember(items) {
+        mutableStateListOf<EditableStringRow>().apply {
+            items.forEach { add(EditableStringRow(nextId[0]++, it)) }
+        }
+    }
     var draft by remember { mutableStateOf("") }
-    var editingIndex by remember { mutableStateOf<Int?>(null) }
+    var editingId by remember { mutableStateOf<Long?>(null) }
+    val listState = rememberLazyListState()
+
+    val dragState = rememberLazyListDragReorderState(
+        listState = listState,
+        onMove = { fromKey, toKey ->
+            val fromIdx = editable.indexOfFirst { it.id == fromKey }
+            val toIdx = editable.indexOfFirst { it.id == toKey }
+            editable.swapByIndex(fromIdx, toIdx)
+        },
+        onDragEnd = {}
+    )
 
     val commitDraft: () -> Unit = {
         val trimmed = draft.trim()
-        val idx = editingIndex
+        val id = editingId
         if (trimmed.isNotEmpty()) {
-            if (idx != null && idx in editable.indices) {
-                editable[idx] = trimmed
+            val idx = if (id != null) editable.indexOfFirst { it.id == id } else -1
+            if (idx >= 0) {
+                editable[idx] = editable[idx].copy(value = trimmed)
             } else {
-                editable.add(trimmed)
+                editable.add(EditableStringRow(nextId[0]++, trimmed))
             }
             draft = ""
-            editingIndex = null
+            editingId = null
         }
     }
 
@@ -83,37 +103,47 @@ fun StringListEditorDialog(
                     )
                     IconButton(onClick = commitDraft) {
                         Icon(
-                            imageVector = if (editingIndex != null) Icons.Rounded.Check else Icons.Rounded.Add,
+                            imageVector = if (editingId != null) Icons.Rounded.Check else Icons.Rounded.Add,
                             contentDescription = null
                         )
                     }
                 }
-                LazyColumn(modifier = Modifier.heightIn(max = 240.dp)) {
-                    itemsIndexed(editable) { idx, entry ->
-                        val isEditing = editingIndex == idx
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.heightIn(max = 240.dp)
+                ) {
+                    itemsIndexed(editable, key = { _, row -> row.id }) { idx, row ->
+                        val isEditing = editingId == row.id
                         val startEdit: () -> Unit = {
-                            editingIndex = idx
-                            draft = entry
+                            editingId = row.id
+                            draft = row.value
                         }
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(EditingRowShape)
-                                .background(
-                                    if (isEditing) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                    } else {
-                                        Color.Transparent
-                                    }
-                                )
-                                .clickable(onClick = startEdit)
-                                .padding(start = 8.dp, top = 2.dp, bottom = 2.dp),
+                            modifier = dragReorderModifier(
+                                state = dragState,
+                                itemKey = row.id,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(EditingRowShape)
+                                    .background(
+                                        if (isEditing) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                        } else Color.Transparent
+                                    )
+                                    .clickable(onClick = startEdit)
+                                    .padding(start = 2.dp, top = 2.dp, bottom = 2.dp)
+                            ),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (editable.size > 1) {
+                                DragHandle(state = dragState, itemKey = row.id)
+                            }
                             Text(
-                                text = entry,
+                                text = row.value,
                                 style = TabularTextStyle,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = if (editable.size > 1) 2.dp else 6.dp),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -123,16 +153,9 @@ fun StringListEditorDialog(
                             IconButton(
                                 onClick = {
                                     editable.removeAt(idx)
-                                    val cur = editingIndex
-                                    if (cur != null) {
-                                        editingIndex = when {
-                                            cur == idx -> {
-                                                draft = ""
-                                                null
-                                            }
-                                            cur > idx -> cur - 1
-                                            else -> cur
-                                        }
+                                    if (editingId == row.id) {
+                                        draft = ""
+                                        editingId = null
                                     }
                                 }
                             ) {
@@ -147,174 +170,12 @@ fun StringListEditorDialog(
             TextButton(
                 onClick = {
                     commitDraft()
-                    onConfirm(editable.toList())
+                    onConfirm(editable.map { it.value })
                 }
-            ) {
-                Text("确定")
-            }
+            ) { Text("确定") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消")
-            }
-        }
-    )
-}
-
-@Composable
-fun KeyValueMapEditorDialog(
-    title: String,
-    keyLabel: String,
-    valueLabel: String,
-    entries: Map<String, String>,
-    onDismiss: () -> Unit,
-    onConfirm: (Map<String, String>) -> Unit
-) {
-    val items = remember(entries) {
-        mutableStateListOf<Pair<String, String>>().apply {
-            entries.forEach { (k, v) -> add(k to v) }
-        }
-    }
-    var keyDraft by remember { mutableStateOf("") }
-    var valueDraft by remember { mutableStateOf("") }
-    var editingIndex by remember { mutableStateOf<Int?>(null) }
-
-    val commitDraft: () -> Unit = {
-        val k = keyDraft.trim()
-        val v = valueDraft.trim()
-        val idx = editingIndex
-        if (k.isNotEmpty() && v.isNotEmpty()) {
-            if (idx != null && idx in items.indices) {
-                items[idx] = k to v
-                for (i in items.lastIndex downTo 0) {
-                    if (i != idx && items[i].first == k) {
-                        items.removeAt(i)
-                    }
-                }
-            } else {
-                val existingIdx = items.indexOfFirst { it.first == k }
-                if (existingIdx >= 0) items[existingIdx] = k to v else items.add(k to v)
-            }
-            keyDraft = ""
-            valueDraft = ""
-            editingIndex = null
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title, style = MaterialTheme.typography.titleMedium) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = keyDraft,
-                    onValueChange = { keyDraft = it },
-                    label = { Text(keyLabel) },
-                    singleLine = true,
-                    textStyle = TabularTextStyle,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = valueDraft,
-                        onValueChange = { valueDraft = it },
-                        label = { Text(valueLabel) },
-                        singleLine = true,
-                        textStyle = TabularTextStyle,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = commitDraft) {
-                        Icon(
-                            imageVector = if (editingIndex != null) Icons.Rounded.Check else Icons.Rounded.Add,
-                            contentDescription = null
-                        )
-                    }
-                }
-                LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
-                    itemsIndexed(items) { idx, pair ->
-                        val isEditing = editingIndex == idx
-                        val startEdit: () -> Unit = {
-                            editingIndex = idx
-                            keyDraft = pair.first
-                            valueDraft = pair.second
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(EditingRowShape)
-                                .background(
-                                    if (isEditing) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                    } else {
-                                        Color.Transparent
-                                    }
-                                )
-                                .clickable(onClick = startEdit)
-                                .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = pair.first,
-                                    style = TabularTextStyle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = pair.second,
-                                    style = TabularTextStyle,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(onClick = startEdit) {
-                                Icon(Icons.Rounded.Edit, contentDescription = null)
-                            }
-                            IconButton(
-                                onClick = {
-                                    items.removeAt(idx)
-                                    val cur = editingIndex
-                                    if (cur != null) {
-                                        editingIndex = when {
-                                            cur == idx -> {
-                                                keyDraft = ""
-                                                valueDraft = ""
-                                                null
-                                            }
-                                            cur > idx -> cur - 1
-                                            else -> cur
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = null)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    commitDraft()
-                    val map = linkedMapOf<String, String>()
-                    items.forEach { (k, v) -> map[k] = v }
-                    onConfirm(map)
-                }
-            ) {
-                Text("确定")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("取消")
-            }
+            TextButton(onClick = onDismiss) { Text("取消") }
         }
     )
 }

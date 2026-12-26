@@ -14,7 +14,6 @@ object MihomoBridge {
             dstIp: String,
             dstPort: Int
         ): String
-        fun onLog(level: String, payload: String)
     }
 
     external fun nativeInit(homeDir: String, configPath: String, callback: PlatformCallback)
@@ -38,6 +37,7 @@ object MihomoBridge {
     external fun nativeCloseConnection(id: String)
     external fun nativeCloseAllConnections()
     external fun nativeGetLogsJson(): String
+    external fun nativeGetLogsSinceJson(afterId: Long, epoch: Long): String
     external fun nativeClearLogs()
     external fun nativeSetMode(mode: String): Boolean
     external fun nativeReadConfigModelJson(): String
@@ -52,5 +52,7 @@ object MihomoBridge {
     external fun nativeSaveRulesJson(rulesJson: String): String
     external fun nativeUpsertRuleProviderJson(oldName: String, providerJson: String): String
     external fun nativeDeleteRuleProvider(name: String): String
+    external fun nativeReorderEntities(kind: String, namesJson: String): String
+    external fun nativeImportRawConfig(rawYaml: String): String
     external fun nativeValidateConfig(rawYaml: String): String
 }

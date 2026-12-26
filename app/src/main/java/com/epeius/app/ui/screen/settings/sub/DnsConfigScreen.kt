@@ -8,19 +8,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,23 +32,22 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.epeius.app.ui.EpeiusViewModel
-import com.epeius.app.ui.components.RouteConfigIssuesAction
+import com.epeius.app.ui.components.ErrorSnackbarEffect
 import com.epeius.app.ui.components.NavSegmentedItem
+import com.epeius.app.ui.components.RouteConfigIssuesAction
 import com.epeius.app.ui.components.SingleChoiceDialog
 import com.epeius.app.ui.components.StringListEditorDialog
 import com.epeius.app.ui.components.SwitchSegmentedItem
 import com.epeius.app.ui.components.TextValueDialog
+import com.epeius.app.ui.components.rememberLazyListDragReorderState
 import com.epeius.app.ui.components.segmentedSection
+import com.epeius.app.ui.components.swapByIndex
 import com.epeius.app.ui.navigation.EpeiusRoutes
+import com.epeius.app.ui.screen.settings.sub.dns.DnsEditTarget
 import com.epeius.app.ui.screen.settings.sub.dns.DnsEditorSheet
-import com.epeius.app.ui.screen.settings.sub.dns.DnsServerCard
-import com.epeius.app.ui.screen.settings.sub.dns.DnsSlotHeader
-
-private data class DnsEditTarget(
-    val slot: String,
-    val index: Int?,
-    val initialUrl: String?
-)
+import com.epeius.app.ui.screen.settings.sub.dns.DnsSlotEntry
+import com.epeius.app.ui.screen.settings.sub.dns.dnsItemKey
+import com.epeius.app.ui.screen.settings.sub.dns.dnsSlotSection
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,6 +71,21 @@ fun DnsConfigScreen(
     var activeList by remember { mutableStateOf<String?>(null) }
     var editTarget by remember { mutableStateOf<DnsEditTarget?>(null) }
 
+    val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
+    val nextId = remember { longArrayOf(0L) }
+    val slotWorking = remember {
+        mapOf(
+            "default-nameserver" to mutableStateListOf<DnsSlotEntry>(),
+            "nameserver" to mutableStateListOf<DnsSlotEntry>(),
+            "proxy-server-nameserver" to mutableStateListOf<DnsSlotEntry>(),
+            "direct-nameserver" to mutableStateListOf<DnsSlotEntry>(),
+            "fallback" to mutableStateListOf<DnsSlotEntry>()
+        )
+    }
+
+    ErrorSnackbarEffect(viewModel, snackbarHostState)
+
     val updateSlot: (String, (List<String>) -> List<String>) -> Unit = { slot, transform ->
         viewModel.updateSettings { state ->
             val d = state.dns
@@ -84,11 +101,56 @@ fun DnsConfigScreen(
         }
     }
 
+    val dragState = rememberLazyListDragReorderState(
+        listState = listState,
+        canSwap = { fromKey, toKey ->
+            val f = fromKey.toString()
+            val t = toKey.toString()
+            f.startsWith("dns|") && t.startsWith("dns|") &&
+                f.substringBeforeLast('|') == t.substringBeforeLast('|')
+        },
+        onMove = { fromKey, toKey ->
+            val slot = fromKey.toString().split('|').getOrNull(1) ?: return@rememberLazyListDragReorderState
+            val list = slotWorking[slot] ?: return@rememberLazyListDragReorderState
+            val fromIdx = list.indexOfFirst { dnsItemKey(slot, it.id) == fromKey }
+            val toIdx = list.indexOfFirst { dnsItemKey(slot, it.id) == toKey }
+            list.swapByIndex(fromIdx, toIdx)
+        },
+        onDragEnd = { key ->
+            val slot = key.toString().split('|').getOrNull(1) ?: return@rememberLazyListDragReorderState
+            val list = slotWorking[slot] ?: return@rememberLazyListDragReorderState
+            val urls = list.map { it.url }
+            updateSlot(slot) { urls }
+        }
+    )
+
+    val syncSlot: (String, List<String>) -> Unit = { slot, source ->
+        val list = slotWorking[slot]
+        if (list != null) {
+            list.clear()
+            source.forEach { url -> list.add(DnsSlotEntry(nextId[0]++, url)) }
+        }
+    }
+
+    LaunchedEffect(
+        dns.defaultNameserver, dns.nameserver, dns.proxyServerNameserver,
+        dns.directNameserver, dns.fallback, dragState.draggingKey
+    ) {
+        if (dragState.draggingKey == null) {
+            syncSlot("default-nameserver", dns.defaultNameserver)
+            syncSlot("nameserver", dns.nameserver)
+            syncSlot("proxy-server-nameserver", dns.proxyServerNameserver)
+            syncSlot("direct-nameserver", dns.directNameserver)
+            syncSlot("fallback", dns.fallback)
+        }
+    }
+
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -105,6 +167,7 @@ fun DnsConfigScreen(
         }
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -113,15 +176,11 @@ fun DnsConfigScreen(
             val baseKeys = buildList {
                 add("enable")
                 if (dns.enable) {
-                    add("listen")
-                    add("prefer-h3")
-                    add("ipv6")
+                    add("listen"); add("prefer-h3"); add("ipv6")
                     if (dns.ipv6) add("ipv6-timeout")
-                    add("use-hosts")
-                    add("use-system-hosts")
+                    add("use-hosts"); add("use-system-hosts")
                     if (dns.proxyServerNameserver.isNotEmpty() || dns.respectRules) add("respect-rules")
-                    add("cache-algorithm")
-                    add("cache-max-size")
+                    add("cache-algorithm"); add("cache-max-size")
                 }
             }
             segmentedSection(keyPrefix = "dns_base_${baseKeys.size}", title = "基础", count = baseKeys.size) { index, count ->
@@ -157,10 +216,8 @@ fun DnsConfigScreen(
                     if (dns.enhancedMode == "fake-ip") {
                         add("fake-ip-range")
                         if (dns.ipv6) add("fake-ip-range6")
-                        add("fake-ip-filter-mode")
-                        add("fake-ip-filter")
-                        add("fake-ip-ttl")
-                        add("fake-ip-disable-mapping")
+                        add("fake-ip-filter-mode"); add("fake-ip-filter")
+                        add("fake-ip-ttl"); add("fake-ip-disable-mapping")
                     }
                 }
                 segmentedSection(keyPrefix = "fakeip_${fakeIpKeys.size}", title = "Fake-IP", count = fakeIpKeys.size) { index, count ->
@@ -177,36 +234,31 @@ fun DnsConfigScreen(
                     }
                 }
 
-                dnsSlotSection("默认 DNS", "default-nameserver", dns.defaultNameserver) { idx, url ->
+                dnsSlotSection("默认 DNS", "default-nameserver", slotWorking["default-nameserver"]!!, dragState) { idx, url ->
                     editTarget = DnsEditTarget("default-nameserver", idx, url)
                 }
-                dnsSlotSection("上游 DNS", "nameserver", dns.nameserver) { idx, url ->
+                dnsSlotSection("上游 DNS", "nameserver", slotWorking["nameserver"]!!, dragState) { idx, url ->
                     editTarget = DnsEditTarget("nameserver", idx, url)
                 }
-                dnsSlotSection("代理节点 DNS", "proxy-server-nameserver", dns.proxyServerNameserver) { idx, url ->
+                dnsSlotSection("代理节点 DNS", "proxy-server-nameserver", slotWorking["proxy-server-nameserver"]!!, dragState) { idx, url ->
                     editTarget = DnsEditTarget("proxy-server-nameserver", idx, url)
                 }
-                dnsSlotSection("直连 DNS", "direct-nameserver", dns.directNameserver) { idx, url ->
+                dnsSlotSection("直连 DNS", "direct-nameserver", slotWorking["direct-nameserver"]!!, dragState) { idx, url ->
                     editTarget = DnsEditTarget("direct-nameserver", idx, url)
                 }
-                dnsSlotSection("回退 DNS", "fallback", dns.fallback) { idx, url ->
+                dnsSlotSection("回退 DNS", "fallback", slotWorking["fallback"]!!, dragState) { idx, url ->
                     editTarget = DnsEditTarget("fallback", idx, url)
                 }
 
                 val policyKeys = buildList {
-                    add("nameserver-policy")
-                    add("proxy-server-nameserver-policy")
+                    add("nameserver-policy"); add("proxy-server-nameserver-policy")
                     if (dns.directNameserver.isNotEmpty()) add("direct-nameserver-follow-policy")
                     if (dns.fallback.isNotEmpty()) add("fallback-lazy-query")
                 }
                 segmentedSection(keyPrefix = "dns_pol_${policyKeys.size}", title = "策略", count = policyKeys.size) { index, count ->
                     when (policyKeys[index]) {
-                        "nameserver-policy" -> NavSegmentedItem(index, count, "分流策略", "${dns.nameserverPolicy.size} 条") {
-                            onOpenNameserverPolicy()
-                        }
-                        "proxy-server-nameserver-policy" -> NavSegmentedItem(index, count, "节点 DNS 策略", "${dns.proxyServerNameserverPolicy.size} 条") {
-                            onOpenProxyNameserverPolicy()
-                        }
+                        "nameserver-policy" -> NavSegmentedItem(index, count, "分流策略", "${dns.nameserverPolicy.size} 条", onClick = onOpenNameserverPolicy)
+                        "proxy-server-nameserver-policy" -> NavSegmentedItem(index, count, "节点 DNS 策略", "${dns.proxyServerNameserverPolicy.size} 条", onClick = onOpenProxyNameserverPolicy)
                         "direct-nameserver-follow-policy" -> SwitchSegmentedItem(index, count, "直连遵循策略", dns.directNameserverFollowPolicy) { v ->
                             viewModel.updateSettings { it.copy(dns = it.dns.copy(directNameserverFollowPolicy = v)) }
                         }
@@ -221,9 +273,7 @@ fun DnsConfigScreen(
                     val ffKeys = buildList {
                         add("geoip")
                         if (ff.geoip) add("geoip-code")
-                        add("ipcidr")
-                        add("domain")
-                        add("geosite")
+                        add("ipcidr"); add("domain"); add("geosite")
                     }
                     segmentedSection(keyPrefix = "ff_${ffKeys.size}", title = "回退过滤", count = ffKeys.size) { index, count ->
                         when (ffKeys[index]) {
@@ -239,7 +289,7 @@ fun DnsConfigScreen(
                 }
             }
 
-            item {
+            item(key = "bottom_spacer") {
                 Spacer(modifier = Modifier.height(16.dp))
                 Spacer(modifier = Modifier.navigationBarsPadding())
             }
@@ -319,39 +369,11 @@ fun DnsConfigScreen(
             onDelete = if (target.index != null) {
                 {
                     updateSlot(target.slot) { list ->
-                        list.toMutableList().apply {
-                            if (target.index in indices) removeAt(target.index)
-                        }
+                        list.toMutableList().apply { if (target.index in indices) removeAt(target.index) }
                     }
                     editTarget = null
                 }
             } else null
-        )
-    }
-}
-
-private fun LazyListScope.dnsSlotSection(
-    title: String,
-    slotKey: String,
-    servers: List<String>,
-    onEdit: (index: Int?, url: String?) -> Unit
-) {
-    item(key = "dns_hdr_$slotKey", contentType = "dns_header") {
-        DnsSlotHeader(
-            title = title,
-            count = servers.size,
-            onAdd = { onEdit(null, null) }
-        )
-    }
-    itemsIndexed(
-        items = servers,
-        key = { idx, url -> "dns_${slotKey}_${idx}_$url" },
-        contentType = { _, _ -> "dns_card" }
-    ) { idx, url ->
-        DnsServerCard(
-            rawUrl = url,
-            onClick = { onEdit(idx, url) },
-            modifier = Modifier.padding(top = if (idx > 0) 6.dp else 0.dp)
         )
     }
 }

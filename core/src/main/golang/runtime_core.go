@@ -27,15 +27,16 @@ import (
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
+// Lock hierarchy: mu -> configMu -> logMu / offlineMu. Never acquire mu while holding configMu.
 type coreController struct {
 	mu           sync.Mutex
+	configMu     sync.Mutex
 	homeDir      string
 	configPath   string
 	running      bool
 	startedAt    time.Time
 	protectFn    func(fd int) bool
 	resolvePkgFn func(proto int, srcIP string, srcPort int, dstIP string, dstPort int) string
-	logFn        func(level, payload string)
 
 	offlineUpdateMu       sync.Mutex
 	offlineMu             sync.Mutex
@@ -47,6 +48,7 @@ type coreController struct {
 	logSub    observable.Subscription[log.Event]
 	logMu     sync.Mutex
 	logLevel  string
+	logEpoch  int64
 	logs      []logEntryItem
 	nextLogID int64
 }
@@ -63,7 +65,6 @@ func (c *coreController) init(
 	homeDir, configPath string,
 	protectFn func(int) bool,
 	resolvePkgFn func(int, string, int, string, int) string,
-	logFn func(string, string),
 ) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -72,7 +73,6 @@ func (c *coreController) init(
 	c.configPath = configPath
 	c.protectFn = protectFn
 	c.resolvePkgFn = resolvePkgFn
-	c.logFn = logFn
 
 	syncLocalTimeZone()
 	C.SetHomeDir(homeDir)
@@ -134,7 +134,11 @@ func (c *coreController) setLogLevel(raw string) {
 	}
 	c.logMu.Lock()
 	c.logLevel = lvl
+	prevLen := len(c.logs)
 	c.logs = filterLogEntries(c.logs, lvl)
+	if len(c.logs) < prevLen {
+		c.logEpoch++
+	}
 	c.logMu.Unlock()
 }
 
@@ -142,7 +146,10 @@ func (c *coreController) syncLogLevelFromConfig() {
 	if c.configPath == "" {
 		return
 	}
-	if m, err := ReadConfigModel(c.configPath); err == nil && m != nil {
+	c.configMu.Lock()
+	m, err := ReadConfigModel(c.configPath)
+	c.configMu.Unlock()
+	if err == nil && m != nil {
 		c.setLogLevel(m.General.LogLevel)
 	}
 }
@@ -166,11 +173,7 @@ func (c *coreController) consumeLogs(sub observable.Subscription[log.Event]) {
 		if len(c.logs) > 500 {
 			c.logs = c.logs[len(c.logs)-500:]
 		}
-		fn := c.logFn
 		c.logMu.Unlock()
-		if fn != nil {
-			fn(entry.Level, entry.Payload)
-		}
 	}
 }
 
@@ -223,7 +226,9 @@ func (c *coreController) startOrReload(tunFd int, isReload bool) string {
 		return "config path empty"
 	}
 	syncLocalTimeZone()
+	c.configMu.Lock()
 	raw, err := os.ReadFile(c.configPath)
+	c.configMu.Unlock()
 	if err != nil {
 		closeUnusedFd()
 		return err.Error()
@@ -304,9 +309,36 @@ func (c *coreController) logsJson() string {
 	return string(b)
 }
 
+func (c *coreController) logsSinceJson(afterID int64, epoch int64) string {
+	c.logMu.Lock()
+	defer c.logMu.Unlock()
+
+	resp := logDeltaResponse{
+		Epoch:    c.logEpoch,
+		LatestID: c.nextLogID,
+		Entries:  []logEntryItem{},
+	}
+	if epoch != c.logEpoch || afterID <= 0 || afterID > c.nextLogID {
+		resp.Reset = true
+		if len(c.logs) > 0 {
+			resp.Entries = make([]logEntryItem, len(c.logs))
+			copy(resp.Entries, c.logs)
+		}
+	} else {
+		for _, e := range c.logs {
+			if e.ID > afterID {
+				resp.Entries = append(resp.Entries, e)
+			}
+		}
+	}
+	b, _ := json.Marshal(resp)
+	return string(b)
+}
+
 func (c *coreController) clearLogs() {
 	c.logMu.Lock()
 	c.logs = nil
+	c.logEpoch++
 	c.logMu.Unlock()
 }
 
@@ -314,11 +346,31 @@ func (c *coreController) setMode(mode string) bool {
 	if m, ok := tunnel.ModeMapping[strings.ToLower(mode)]; ok {
 		tunnel.SetMode(m)
 		if c.configPath != "" {
+			c.configMu.Lock()
 			_ = PatchMode(c.configPath, strings.ToLower(mode))
+			c.configMu.Unlock()
 		}
 		return true
 	}
 	return false
+}
+
+func (c *coreController) importRawConfig(rawYaml string) string {
+	if err := validateConfigBytes([]byte(rawYaml)); err != "" {
+		return err
+	}
+	if c.configPath == "" {
+		return "config path empty"
+	}
+	c.configMu.Lock()
+	err := WriteFileAtomic(c.configPath, []byte(rawYaml))
+	c.configMu.Unlock()
+	if err != nil {
+		return err.Error()
+	}
+	c.syncLogLevelFromConfig()
+	c.invalidateOfflineCache()
+	return ""
 }
 
 func validateConfigBytes(raw []byte) string {

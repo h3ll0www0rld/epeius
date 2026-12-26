@@ -85,7 +85,7 @@ func DeleteRuleProvider(configPath string, name string) error {
 	if err != nil {
 		return err
 	}
-	rp := mapGet(root, "rule-providers")
+	rp := derefAlias(mapGet(root, "rule-providers"))
 	if rp != nil {
 		mapDelete(rp, name)
 	}

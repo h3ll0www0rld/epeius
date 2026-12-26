@@ -133,16 +133,16 @@ Or install directly with `adb`:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Launch the main activity:
+Launch the main activity (debug builds use the `.debug` suffix to coexist with release):
 
 ```sh
-adb shell am start -n com.epeius.app/.MainActivity
+adb shell am start -n com.epeius.app.debug/com.epeius.app.MainActivity
 ```
 
-Epeius runs in two processes when inspecting logs or processes:
+Epeius runs in two processes when inspecting logs or processes (`com.epeius.app.debug` for debug, `com.epeius.app` for release):
 
-- `com.epeius.app`: main UI process (`:app`)
-- `com.epeius.app:service`: isolated VPN, AIDL, and Mihomo core process (`:service` + `:core`)
+- `com.epeius.app.debug` / `com.epeius.app`: main UI process (`:app`)
+- `com.epeius.app.debug:service` / `com.epeius.app:service`: isolated VPN, AIDL, and Mihomo core process (`:service` + `:core`)
 
 ## 6. Common Pitfalls & Repository Hygiene
 

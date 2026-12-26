@@ -49,7 +49,9 @@ func (c *coreController) snapshotOfflineProxyState(
 			}
 		}
 	}
+	c.configMu.Lock()
 	order, icons := ReadGroupIconOrder(c.configPath)
+	c.configMu.Unlock()
 	groups := collectGroupItems(cfg.Proxies, order, icons)
 	sig := c.configSignature()
 
@@ -104,7 +106,10 @@ func (c *coreController) getOfflineGroups() []groupItem {
 	if err == nil {
 		defer closeParsedProviders(cfg)
 		metaMap := map[string]ProxyProviderJson{}
-		if model, mErr := ReadConfigModel(c.configPath); mErr == nil && model != nil {
+		c.configMu.Lock()
+		model, mErr := ReadConfigModel(c.configPath)
+		c.configMu.Unlock()
+		if mErr == nil && model != nil {
 			for _, p := range model.ProxyProviders {
 				metaMap[p.Name] = p
 			}
@@ -118,7 +123,10 @@ func (c *coreController) getOfflineGroups() []groupItem {
 	}
 
 	out := make([]groupItem, 0)
-	if model, mErr := ReadConfigModel(c.configPath); mErr == nil && model != nil {
+	c.configMu.Lock()
+	model, mErr := ReadConfigModel(c.configPath)
+	c.configMu.Unlock()
+	if mErr == nil && model != nil {
 		for _, g := range model.ProxyGroups {
 			nodes := make([]nodeItem, 0, len(g.Proxies))
 			for _, n := range g.Proxies {
@@ -158,7 +166,9 @@ func closeParsedProviders(cfg *config.Config) {
 }
 
 func (c *coreController) parseOfflineConfig() (*config.Config, error) {
+	c.configMu.Lock()
 	raw, err := os.ReadFile(c.configPath)
+	c.configMu.Unlock()
 	if err != nil {
 		return nil, err
 	}

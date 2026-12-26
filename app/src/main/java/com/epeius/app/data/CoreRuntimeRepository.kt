@@ -54,6 +54,11 @@ interface CoreRuntimeRepository {
     fun closeConnection(id: String)
     fun closeAllConnections()
     fun clearLogs()
+    fun setActivityScreenActive(active: Boolean)
+    fun reorderProxyProviders(names: List<String>)
+    fun reorderProxyGroups(names: List<String>)
+    fun reorderCustomProxies(names: List<String>)
+    fun reorderRuleProviders(names: List<String>)
     fun updateSettings(transform: (MihomoSettingsState) -> MihomoSettingsState)
     suspend fun importRawConfig(rawYaml: String): String
     suspend fun importConfigFile(stagedPath: String): String

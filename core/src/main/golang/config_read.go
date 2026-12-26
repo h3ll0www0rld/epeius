@@ -74,12 +74,12 @@ func ReadConfigModel(configPath string) (*ConfigModelJson, error) {
 		m.Dns.DefaultNameserver = nodeStrList(dnsNode, "default-nameserver", m.Dns.DefaultNameserver)
 		m.Dns.Nameserver = nodeStrList(dnsNode, "nameserver", m.Dns.Nameserver)
 		m.Dns.ProxyServerNameserver = nodeStrList(dnsNode, "proxy-server-nameserver", m.Dns.ProxyServerNameserver)
-		m.Dns.ProxyServerNameserverPolicy = nodeStrMap(dnsNode, "proxy-server-nameserver-policy")
+		m.Dns.ProxyServerNameserverPolicy = nodeOrderedStrMap(dnsNode, "proxy-server-nameserver-policy")
 		m.Dns.DirectNameserver = nodeStrList(dnsNode, "direct-nameserver", m.Dns.DirectNameserver)
 		m.Dns.DirectNameserverFollowPolicy = nodeBool(dnsNode, "direct-nameserver-follow-policy", m.Dns.DirectNameserverFollowPolicy)
 		m.Dns.Fallback = nodeStrList(dnsNode, "fallback", m.Dns.Fallback)
 		m.Dns.FallbackLazyQuery = nodeBool(dnsNode, "fallback-lazy-query", m.Dns.FallbackLazyQuery)
-		m.Dns.NameserverPolicy = nodeStrMap(dnsNode, "nameserver-policy")
+		m.Dns.NameserverPolicy = nodeOrderedStrMap(dnsNode, "nameserver-policy")
 		if ff := mapGet(dnsNode, "fallback-filter"); ff != nil {
 			m.Dns.FallbackFilter.GeoIP = nodeBool(ff, "geoip", m.Dns.FallbackFilter.GeoIP)
 			m.Dns.FallbackFilter.GeoIPCode = nodeStr(ff, "geoip-code", m.Dns.FallbackFilter.GeoIPCode)
@@ -139,7 +139,7 @@ func ReadConfigModel(configPath string) (*ConfigModelJson, error) {
 	}
 
 	// Hosts
-	m.Hosts = nodeStrMap(root, "hosts")
+	m.Hosts = nodeOrderedStrMap(root, "hosts")
 
 	// Profile
 	if pf := mapGet(root, "profile"); pf != nil {
@@ -182,24 +182,7 @@ func ReadConfigModel(configPath string) (*ConfigModelJson, error) {
 			if item == nil || item.Kind != yaml.MappingNode {
 				continue
 			}
-			m.CustomProxies = append(m.CustomProxies, ProxyNodeConfigJson{
-				Name:           nodeStr(item, "name", ""),
-				Type:           nodeStr(item, "type", "vless"),
-				Server:         nodeStr(item, "server", ""),
-				Port:           nodeInt(item, "port", 443),
-				UDP:            nodeBool(item, "udp", true),
-				UUID:           nodeStr(item, "uuid", ""),
-				Password:       nodeStr(item, "password", ""),
-				Cipher:         nodeStr(item, "cipher", "aes-256-gcm"),
-				TLS:            nodeBool(item, "tls", false),
-				SNI:            nodeStr(item, "servername", nodeStr(item, "sni", "")),
-				SkipCertVerify: nodeBool(item, "skip-cert-verify", false),
-				Network:        nodeStr(item, "network", "tcp"),
-				Flow:           nodeStr(item, "flow", ""),
-				Username:       nodeStr(item, "username", ""),
-				PrivateKey:     nodeStr(item, "private-key", ""),
-				PublicKey:      nodeStr(item, "public-key", ""),
-			})
+			m.CustomProxies = append(m.CustomProxies, readProxyNodeFromYaml(item))
 		}
 	}
 

@@ -43,15 +43,9 @@ import com.epeius.app.data.ProxyUriParser
 import com.epeius.app.data.model.ProxyNodeConfig
 import com.epeius.app.ui.EpeiusViewModel
 import com.epeius.app.ui.components.NavSegmentedItem
-import com.epeius.app.ui.components.SingleChoiceDialog
 import com.epeius.app.ui.components.SwitchSegmentedItem
-import com.epeius.app.ui.components.TextValueDialog
 import com.epeius.app.ui.components.segmentedSection
 import kotlinx.coroutines.launch
-
-private val SupportedProtocols = listOf(
-    "vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "socks5", "http"
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,13 +64,13 @@ fun ProxyNodeEditorScreen(
 
     var activeText by remember { mutableStateOf<String?>(null) }
     var activeChoice by remember { mutableStateOf<String?>(null) }
+    var activeSpecial by remember { mutableStateOf<String?>(null) }
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     val canSave = draft.name.isNotBlank() && draft.server.isNotBlank() && draft.port in 1..65535
-
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
@@ -129,106 +123,116 @@ fun ProxyNodeEditorScreen(
         ) {
             segmentedSection(keyPrefix = "base", title = "基础", count = 5) { index, count ->
                 when (index) {
-                    0 -> NavSegmentedItem(index, count, "名称", draft.name.ifEmpty { "--" }) {
-                        activeText = "name"
-                    }
-                    1 -> NavSegmentedItem(index, count, "协议", draft.type) {
-                        activeChoice = "type"
-                    }
-                    2 -> NavSegmentedItem(index, count, "服务器", draft.server.ifEmpty { "--" }) {
-                        activeText = "server"
-                    }
-                    3 -> NavSegmentedItem(index, count, "端口", draft.port.toString()) {
-                        activeText = "port"
-                    }
-                    else -> SwitchSegmentedItem(index, count, "UDP", draft.udp) {
-                        draft = draft.copy(udp = it)
-                    }
+                    0 -> NavSegmentedItem(index, count, "名称", draft.name.ifEmpty { "--" }) { activeText = "name" }
+                    1 -> NavSegmentedItem(index, count, "协议", draft.type) { activeChoice = "type" }
+                    2 -> NavSegmentedItem(index, count, "服务器", draft.server.ifEmpty { "--" }) { activeText = "server" }
+                    3 -> NavSegmentedItem(index, count, "端口", draft.port.toString()) { activeText = "port" }
+                    else -> SwitchSegmentedItem(index, count, "UDP", draft.udp) { draft = draft.copy(udp = it) }
                 }
             }
 
             val authItems = buildList {
                 when (draft.type) {
                     "vless", "vmess" -> add("uuid")
-                    "tuic" -> {
-                        add("uuid")
-                        add("password")
-                    }
-                    "ss" -> {
-                        add("cipher")
-                        add("password")
-                    }
-                    "wireguard" -> {
-                        add("privateKey")
-                        add("publicKey")
-                    }
-                    "socks5", "http" -> {
-                        add("username")
-                        add("password")
-                    }
+                    "tuic" -> { add("uuid"); add("password") }
+                    "ss" -> { add("cipher"); add("password") }
+                    "wireguard" -> { add("privateKey"); add("publicKey") }
+                    "socks5", "http" -> { add("username"); add("password") }
                     else -> add("password")
                 }
                 if (draft.type == "vmess") add("cipher")
             }
             segmentedSection(keyPrefix = "auth_${draft.type}", title = "认证", count = authItems.size) { index, count ->
                 when (val field = authItems[index]) {
-                    "uuid" -> NavSegmentedItem(index, count, "UUID", draft.uuid.ifEmpty { "--" }) {
-                        activeText = field
-                    }
-                    "password" -> NavSegmentedItem(index, count, "密码", if (draft.password.isEmpty()) "--" else "••••••") {
-                        activeText = field
-                    }
-                    "cipher" -> NavSegmentedItem(index, count, "加密方式", draft.cipher) {
-                        activeChoice = "cipher"
-                    }
-                    "username" -> NavSegmentedItem(index, count, "用户名", draft.username.ifEmpty { "--" }) {
-                        activeText = field
-                    }
-                    "privateKey" -> NavSegmentedItem(index, count, "私钥", draft.privateKey.ifEmpty { "--" }) {
-                        activeText = field
-                    }
-                    "publicKey" -> NavSegmentedItem(index, count, "公钥", draft.publicKey.ifEmpty { "--" }) {
-                        activeText = field
+                    "uuid" -> NavSegmentedItem(index, count, "UUID", draft.uuid.ifEmpty { "--" }) { activeText = field }
+                    "password" -> NavSegmentedItem(index, count, "密码", if (draft.password.isEmpty()) "--" else "••••••") { activeText = field }
+                    "cipher" -> NavSegmentedItem(index, count, "加密方式", draft.cipher) { activeChoice = "cipher" }
+                    "username" -> NavSegmentedItem(index, count, "用户名", draft.username.ifEmpty { "--" }) { activeText = field }
+                    "privateKey" -> NavSegmentedItem(index, count, "私钥", draft.privateKey.ifEmpty { "--" }) { activeText = field }
+                    "publicKey" -> NavSegmentedItem(index, count, "公钥", draft.publicKey.ifEmpty { "--" }) { activeText = field }
+                }
+            }
+
+            if (draft.type == "ss") {
+                val ssKeys = buildList {
+                    add("plugin")
+                    if (draft.plugin.isNotBlank()) add("pluginOpts")
+                }
+                segmentedSection(keyPrefix = "ss_plugin_${ssKeys.size}", title = "插件", count = ssKeys.size) { index, count ->
+                    when (ssKeys[index]) {
+                        "plugin" -> NavSegmentedItem(index, count, "插件", draft.plugin.ifEmpty { "无" }) { activeChoice = "plugin" }
+                        else -> NavSegmentedItem(index, count, "插件参数", "${draft.pluginOpts.size} 项") { activeSpecial = "pluginOpts" }
                     }
                 }
             }
 
             val alwaysTls = draft.type in setOf("trojan", "hysteria2", "tuic")
-            val transportItems = buildList {
+            val tlsActive = alwaysTls || draft.tls
+            val tlsKeys = buildList {
                 if (draft.type !in setOf("wireguard", "ss")) {
                     if (!alwaysTls) add("tls")
-                    if (alwaysTls || draft.tls) {
-                        add("sni")
-                        add("skipCertVerify")
+                    if (tlsActive && draft.type !in setOf("socks5", "http")) {
+                        add("sni"); add("skipCertVerify"); add("alpn"); add("clientFingerprint")
+                        if (draft.type in setOf("vless", "vmess")) {
+                            add("realityPublicKey"); add("realityShortId")
+                        }
                     }
-                    if (draft.type in setOf("vless", "vmess")) add("network")
+                }
+            }
+            if (tlsKeys.isNotEmpty()) {
+                segmentedSection(keyPrefix = "tls_${draft.type}_${tlsKeys.size}", title = "TLS", count = tlsKeys.size) { index, count ->
+                    when (tlsKeys[index]) {
+                        "tls" -> SwitchSegmentedItem(index, count, "TLS", draft.tls) { draft = draft.copy(tls = it) }
+                        "sni" -> NavSegmentedItem(index, count, "SNI", draft.sni.ifEmpty { "--" }) { activeText = "sni" }
+                        "skipCertVerify" -> SwitchSegmentedItem(index, count, "跳过证书校验", draft.skipCertVerify) { draft = draft.copy(skipCertVerify = it) }
+                        "alpn" -> NavSegmentedItem(index, count, "ALPN", if (draft.alpn.isEmpty()) "--" else draft.alpn.joinToString(", ")) { activeSpecial = "alpn" }
+                        "clientFingerprint" -> NavSegmentedItem(index, count, "客户端指纹", draft.clientFingerprint.ifEmpty { "默认" }) { activeChoice = "clientFingerprint" }
+                        "realityPublicKey" -> NavSegmentedItem(index, count, "Reality 公钥", draft.realityPublicKey.ifEmpty { "--" }) { activeText = "realityPublicKey" }
+                        else -> NavSegmentedItem(index, count, "Reality Short ID", draft.realityShortId.ifEmpty { "--" }) { activeText = "realityShortId" }
+                    }
+                }
+            }
+
+            val transportKeys = buildList {
+                if (draft.type in setOf("vless", "vmess", "trojan")) {
+                    add("network")
+                    when (draft.network) {
+                        "ws" -> { add("wsPath"); add("wsHost") }
+                        "grpc" -> add("grpcServiceName")
+                        "h2" -> { add("h2Path"); add("h2Host") }
+                    }
                     if (draft.type == "vless") add("flow")
                 }
             }
-            if (transportItems.isNotEmpty()) {
-                segmentedSection(keyPrefix = "transport_${draft.type}_${transportItems.size}", title = "传输与 TLS", count = transportItems.size) { index, count ->
-                    when (transportItems[index]) {
-                        "tls" -> SwitchSegmentedItem(index, count, "TLS", draft.tls) {
-                            draft = draft.copy(tls = it)
-                        }
-                        "sni" -> NavSegmentedItem(index, count, "SNI", draft.sni.ifEmpty { "--" }) {
-                            activeText = "sni"
-                        }
-                        "skipCertVerify" -> SwitchSegmentedItem(index, count, "跳过证书校验", draft.skipCertVerify) {
-                            draft = draft.copy(skipCertVerify = it)
-                        }
-                        "network" -> NavSegmentedItem(index, count, "传输协议", draft.network) {
-                            activeChoice = "network"
-                        }
-                        else -> NavSegmentedItem(index, count, "Flow", draft.flow.ifEmpty { "无" }) {
-                            activeChoice = "flow"
-                        }
+            if (transportKeys.isNotEmpty()) {
+                segmentedSection(keyPrefix = "tr_${draft.type}_${draft.network}_${transportKeys.size}", title = "传输", count = transportKeys.size) { index, count ->
+                    when (transportKeys[index]) {
+                        "network" -> NavSegmentedItem(index, count, "传输协议", draft.network) { activeChoice = "network" }
+                        "wsPath" -> NavSegmentedItem(index, count, "WS 路径", draft.wsPath.ifEmpty { "--" }) { activeText = "wsPath" }
+                        "wsHost" -> NavSegmentedItem(index, count, "WS Host", draft.wsHost.ifEmpty { "--" }) { activeText = "wsHost" }
+                        "grpcServiceName" -> NavSegmentedItem(index, count, "gRPC 服务名", draft.grpcServiceName.ifEmpty { "--" }) { activeText = "grpcServiceName" }
+                        "h2Path" -> NavSegmentedItem(index, count, "H2 路径", draft.h2Path.ifEmpty { "--" }) { activeText = "h2Path" }
+                        "h2Host" -> NavSegmentedItem(index, count, "H2 Host", draft.h2Host.ifEmpty { "--" }) { activeText = "h2Host" }
+                        else -> NavSegmentedItem(index, count, "Flow", draft.flow.ifEmpty { "无" }) { activeChoice = "flow" }
+                    }
+                }
+            }
+
+            if (draft.type == "hysteria2") {
+                val obfsKeys = buildList {
+                    add("obfs")
+                    if (draft.obfs == "salamander") add("obfsPassword")
+                }
+                segmentedSection(keyPrefix = "obfs_${obfsKeys.size}", title = "混淆", count = obfsKeys.size) { index, count ->
+                    when (obfsKeys[index]) {
+                        "obfs" -> NavSegmentedItem(index, count, "混淆类型", draft.obfs.ifEmpty { "无" }) { activeChoice = "obfs" }
+                        else -> NavSegmentedItem(index, count, "混淆密码", if (draft.obfsPassword.isEmpty()) "--" else "••••••") { activeText = "obfsPassword" }
                     }
                 }
             }
 
             if (original != null) {
-                item {
+                item(key = "delete_btn") {
                     Spacer(modifier = Modifier.height(20.dp))
                     Button(
                         onClick = {
@@ -248,79 +252,21 @@ fun ProxyNodeEditorScreen(
                 }
             }
 
-            item {
+            item(key = "bottom_spacer") {
                 Spacer(modifier = Modifier.height(16.dp))
                 Spacer(modifier = Modifier.navigationBarsPadding())
             }
         }
     }
 
-    when (activeChoice) {
-        "type" -> SingleChoiceDialog(
-            title = "协议",
-            options = SupportedProtocols,
-            selected = draft.type,
-            onDismiss = { activeChoice = null },
-            onSelect = { draft = draft.copy(type = it) }
-        )
-        "cipher" -> SingleChoiceDialog(
-            title = "加密方式",
-            options = listOf(
-                "aes-256-gcm",
-                "aes-128-gcm",
-                "chacha20-ietf-poly1305",
-                "2022-blake3-aes-128-gcm",
-                "2022-blake3-aes-256-gcm",
-                "auto"
-            ),
-            selected = draft.cipher,
-            onDismiss = { activeChoice = null },
-            onSelect = { draft = draft.copy(cipher = it) }
-        )
-        "network" -> SingleChoiceDialog(
-            title = "传输协议",
-            options = listOf("tcp", "ws", "grpc", "h2"),
-            selected = draft.network,
-            onDismiss = { activeChoice = null },
-            onSelect = { draft = draft.copy(network = it) }
-        )
-        "flow" -> SingleChoiceDialog(
-            title = "Flow",
-            options = listOf("无", "xtls-rprx-vision"),
-            selected = draft.flow.ifEmpty { "无" },
-            onDismiss = { activeChoice = null },
-            onSelect = { draft = draft.copy(flow = if (it == "无") "" else it) }
-        )
-    }
-
-    when (activeText) {
-        "name" -> TextValueDialog("名称", draft.name, onDismiss = { activeText = null }) {
-            draft = draft.copy(name = it); activeText = null
-        }
-        "server" -> TextValueDialog("服务器", draft.server, onDismiss = { activeText = null }) {
-            draft = draft.copy(server = it); activeText = null
-        }
-        "port" -> TextValueDialog("端口", draft.port.toString(), isNumber = true, onDismiss = { activeText = null }) { v ->
-            v.toIntOrNull()?.takeIf { it in 1..65535 }?.let { draft = draft.copy(port = it) }
-            activeText = null
-        }
-        "uuid" -> TextValueDialog("UUID", draft.uuid, onDismiss = { activeText = null }) {
-            draft = draft.copy(uuid = it); activeText = null
-        }
-        "password" -> TextValueDialog("密码", draft.password, onDismiss = { activeText = null }) {
-            draft = draft.copy(password = it); activeText = null
-        }
-        "username" -> TextValueDialog("用户名", draft.username, onDismiss = { activeText = null }) {
-            draft = draft.copy(username = it); activeText = null
-        }
-        "privateKey" -> TextValueDialog("私钥", draft.privateKey, onDismiss = { activeText = null }) {
-            draft = draft.copy(privateKey = it); activeText = null
-        }
-        "publicKey" -> TextValueDialog("公钥", draft.publicKey, onDismiss = { activeText = null }) {
-            draft = draft.copy(publicKey = it); activeText = null
-        }
-        "sni" -> TextValueDialog("SNI", draft.sni, onDismiss = { activeText = null }) {
-            draft = draft.copy(sni = it); activeText = null
-        }
-    }
+    ProxyNodeEditorDialogs(
+        draft = draft,
+        activeChoice = activeChoice,
+        activeText = activeText,
+        activeSpecial = activeSpecial,
+        onDraftChange = { draft = it },
+        onDismissChoice = { activeChoice = null },
+        onDismissText = { activeText = null },
+        onDismissSpecial = { activeSpecial = null }
+    )
 }
