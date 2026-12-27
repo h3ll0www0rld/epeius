@@ -3,17 +3,24 @@ package com.epeius.app.ui.components
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -21,13 +28,29 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.epeius.app.ui.theme.LatencyLow
 import com.epeius.app.ui.theme.TabularTextStyle
+import com.epeius.app.ui.theme.epeiusColors
 
-val InstrumentCardShape = RoundedCornerShape(18.dp)
-private val BadgePillShape = RoundedCornerShape(6.dp)
-private val PolicyPillShape = RoundedCornerShape(10.dp)
-private val SearchPillShape = RoundedCornerShape(24.dp)
+val InstrumentCardShape = RoundedCornerShape(20.dp)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TooltipIconButton(
+    tooltip: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+        tooltip = { PlainTooltip { Text(tooltip) } },
+        state = rememberTooltipState(),
+        modifier = modifier
+    ) {
+        IconButton(onClick = onClick, enabled = enabled, content = content)
+    }
+}
 
 @Composable
 fun MonospaceBadge(
@@ -36,7 +59,7 @@ fun MonospaceBadge(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = BadgePillShape,
+        shape = MaterialTheme.shapes.extraSmall,
         color = if (accent) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
@@ -69,8 +92,9 @@ fun PolicyPill(
     modifier: Modifier = Modifier
 ) {
     val upper = policy.uppercase()
+    val semantic = MaterialTheme.epeiusColors
     val (bg, fg) = when {
-        upper == "DIRECT" -> LatencyLow.copy(alpha = 0.16f) to LatencyLow
+        upper == "DIRECT" -> semantic.latencyLowContainer to semantic.latencyLow
         upper == "REJECT" || upper == "REJECT-DROP" ->
             MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
         upper == "PROXY" ->
@@ -79,7 +103,7 @@ fun PolicyPill(
             MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
     }
     Surface(
-        shape = PolicyPillShape,
+        shape = CircleShape,
         color = bg,
         modifier = modifier
     ) {
@@ -92,7 +116,7 @@ fun PolicyPill(
             color = fg,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
 }
@@ -109,7 +133,7 @@ fun CompactSearchPill(
         onValueChange = onQueryChange,
         placeholder = { Text(placeholder) },
         singleLine = true,
-        shape = SearchPillShape,
+        shape = CircleShape,
         textStyle = TabularTextStyle,
         leadingIcon = {
             Icon(
@@ -120,10 +144,13 @@ fun CompactSearchPill(
         },
         trailingIcon = if (query.isNotEmpty()) {
             {
-                IconButton(onClick = { onQueryChange("") }) {
+                TooltipIconButton(
+                    tooltip = "清空搜索",
+                    onClick = { onQueryChange("") }
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
+                        contentDescription = "清空搜索",
                         modifier = Modifier.size(18.dp)
                     )
                 }

@@ -1,5 +1,7 @@
 package com.epeius.app.ui.screen.proxies
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,41 +13,58 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.epeius.app.data.model.ProxyProviderUi
 import com.epeius.app.ui.components.ProxyGroupIcon
 import com.epeius.app.ui.components.RotatingRefreshIcon
+import com.epeius.app.ui.components.TooltipIconButton
 import com.epeius.app.ui.theme.TabularTextStyle
-
-private val ProviderBadgeShape = RoundedCornerShape(6.dp)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ProxyProviderHeader(
     provider: ProxyProviderUi,
-    shape: RoundedCornerShape,
     expanded: Boolean,
+    hasRows: Boolean,
     onToggleExpand: () -> Unit,
     onRefresh: () -> Unit,
     onTestProvider: () -> Unit
 ) {
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "provider_chevron"
+    )
+    val bottomCorner by animateDpAsState(
+        targetValue = if (hasRows) 12.dp else 20.dp,
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        label = "provider_bottom_corner"
+    )
+    val headerShape = RoundedCornerShape(
+        topStart = 20.dp,
+        topEnd = 20.dp,
+        bottomStart = bottomCorner,
+        bottomEnd = bottomCorner
+    )
+    val expandLabel = if (expanded) "收起节点" else "展开节点"
+
     Surface(
-        shape = shape,
+        shape = headerShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -69,17 +88,19 @@ internal fun ProxyProviderHeader(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Surface(
-                        shape = ProviderBadgeShape,
+                        shape = MaterialTheme.shapes.extraSmall,
                         color = MaterialTheme.colorScheme.surfaceContainerHighest
                     ) {
                         Text(
                             text = provider.vehicleType.uppercase(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -93,16 +114,19 @@ internal fun ProxyProviderHeader(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
+            TooltipIconButton(
+                tooltip = "刷新集合",
                 onClick = onRefresh,
                 enabled = !provider.updating
             ) {
                 RotatingRefreshIcon(
                     updating = provider.updating,
+                    contentDescription = "刷新集合",
                     modifier = Modifier.size(20.dp)
                 )
             }
-            IconButton(
+            TooltipIconButton(
+                tooltip = "测速集合",
                 onClick = onTestProvider,
                 enabled = !provider.testing && provider.nodes.isNotEmpty()
             ) {
@@ -111,15 +135,19 @@ internal fun ProxyProviderHeader(
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Speed,
-                        contentDescription = null,
+                        contentDescription = "测速集合",
                         modifier = Modifier.size(20.dp)
                     )
                 }
             }
-            IconButton(onClick = onToggleExpand) {
+            TooltipIconButton(
+                tooltip = expandLabel,
+                onClick = onToggleExpand
+            ) {
                 Icon(
-                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null
+                    imageVector = Icons.Rounded.ExpandMore,
+                    contentDescription = expandLabel,
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
                 )
             }
         }

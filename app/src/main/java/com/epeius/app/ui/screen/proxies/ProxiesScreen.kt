@@ -1,6 +1,10 @@
 package com.epeius.app.ui.screen.proxies
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,16 +26,14 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -48,10 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.epeius.app.data.model.ProxyGroupUi
 import com.epeius.app.ui.EpeiusViewModel
+import com.epeius.app.ui.components.CompactSearchPill
 import com.epeius.app.ui.components.ConnectedModeSelector
 import com.epeius.app.ui.components.ErrorSnackbarEffect
 import com.epeius.app.ui.components.RotatingRefreshIcon
-import com.epeius.app.ui.theme.TabularTextStyle
+import com.epeius.app.ui.components.TooltipIconButton
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -75,7 +78,7 @@ fun ProxiesScreen(
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     ErrorSnackbarEffect(viewModel, snackbarHostState)
 
@@ -109,23 +112,34 @@ fun ProxiesScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            MediumFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
-                title = { Text("策略", style = MaterialTheme.typography.titleLarge) },
+                title = { Text("策略") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
                 actions = {
                     if (tabIndex == 0) {
-                        IconButton(onClick = {
-                            searchVisible = !searchVisible
-                            if (!searchVisible) query = ""
-                        }) {
+                        val searchLabel = if (searchVisible) "关闭搜索" else "搜索节点"
+                        TooltipIconButton(
+                            tooltip = searchLabel,
+                            onClick = {
+                                searchVisible = !searchVisible
+                                if (!searchVisible) query = ""
+                            }
+                        ) {
                             Icon(
                                 imageVector = if (searchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
-                                contentDescription = null
+                                contentDescription = searchLabel
                             )
                         }
                         Box {
-                            IconButton(onClick = { sortMenuExpanded = true }) {
-                                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null)
+                            TooltipIconButton(
+                                tooltip = "排序方式",
+                                onClick = { sortMenuExpanded = true }
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = "排序方式")
                             }
                             DropdownMenu(
                                 expanded = sortMenuExpanded,
@@ -148,33 +162,42 @@ fun ProxiesScreen(
                             }
                         }
                     }
-                    IconButton(onClick = {
-                        viewModel.updateSettings {
-                            it.copy(appearance = it.appearance.copy(proxySingleColumn = !singleColumn))
+                    val columnLabel = if (singleColumn) "切换双列" else "切换单列"
+                    TooltipIconButton(
+                        tooltip = columnLabel,
+                        onClick = {
+                            viewModel.updateSettings {
+                                it.copy(appearance = it.appearance.copy(proxySingleColumn = !singleColumn))
+                            }
                         }
-                    }) {
+                    ) {
                         Icon(
                             imageVector = if (singleColumn) Icons.Rounded.GridView else Icons.Rounded.ViewAgenda,
-                            contentDescription = null
+                            contentDescription = columnLabel
                         )
                     }
                     if (tabIndex == 0) {
-                        IconButton(
+                        TooltipIconButton(
+                            tooltip = "全部测速",
                             onClick = { viewModel.testAllGroupsDelay() },
                             enabled = !anyTesting
                         ) {
                             if (anyTesting) {
                                 LoadingIndicator(modifier = Modifier.size(24.dp))
                             } else {
-                                Icon(Icons.Rounded.Speed, contentDescription = null)
+                                Icon(Icons.Rounded.Speed, contentDescription = "全部测速")
                             }
                         }
                     } else {
-                        IconButton(
+                        TooltipIconButton(
+                            tooltip = "刷新全部集合",
                             onClick = { viewModel.refreshAllProxyProviders() },
                             enabled = !anyUpdating
                         ) {
-                            RotatingRefreshIcon(updating = anyUpdating)
+                            RotatingRefreshIcon(
+                                updating = anyUpdating,
+                                contentDescription = "刷新全部集合"
+                            )
                         }
                     }
                 }
@@ -193,20 +216,28 @@ fun ProxiesScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
 
-            AnimatedVisibility(visible = tabIndex == 1 && anyUpdating) {
+            AnimatedVisibility(
+                visible = tabIndex == 1 && anyUpdating,
+                enter = expandVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                    fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+            ) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 
-            AnimatedVisibility(visible = tabIndex == 0 && searchVisible) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("筛选") },
-                    singleLine = true,
-                    textStyle = TabularTextStyle,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+            AnimatedVisibility(
+                visible = tabIndex == 0 && searchVisible,
+                enter = expandVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                    fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+            ) {
+                CompactSearchPill(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = "筛选节点",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }
 
@@ -215,6 +246,7 @@ fun ProxiesScreen(
                     displayedGroups = displayedGroups,
                     listState = listState,
                     singleColumn = singleColumn,
+                    hasQuery = trimmedQuery.isNotEmpty(),
                     onToggleExpand = { name, expanded -> expandedMap[name] = expanded },
                     onLocate = locateSelected,
                     onTestGroup = { viewModel.testGroupDelay(it) },

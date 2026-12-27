@@ -12,12 +12,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -37,11 +36,6 @@ internal data class DisplayedGroup(
     val nodes: List<ProxyNodeUi>,
     val expanded: Boolean
 )
-
-private val GroupHeaderExpandedShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-private val GroupHeaderCollapsedShape = RoundedCornerShape(20.dp)
-private val GroupRowLastShape = RoundedCornerShape(bottomStart = 20.dp, bottomEnd = 20.dp)
-private val GroupRowMiddleShape = RoundedCornerShape(0.dp)
 
 internal fun buildDisplayedGroups(
     groups: List<ProxyGroupUi>,
@@ -80,11 +74,13 @@ internal fun buildDisplayedGroups(
     DisplayedGroup(group = group, nodes = sortedNodes, expanded = expanded)
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ProxyGroupsList(
     displayedGroups: List<DisplayedGroup>,
     listState: LazyListState,
     singleColumn: Boolean,
+    hasQuery: Boolean = false,
     onToggleExpand: (String, Boolean) -> Unit,
     onLocate: (ProxyGroupUi) -> Unit,
     onTestGroup: (String) -> Unit,
@@ -93,9 +89,15 @@ internal fun ProxyGroupsList(
 ) {
     val columns = if (singleColumn) 1 else 2
     if (displayedGroups.isEmpty()) {
-        EmptyStateIcon(icon = Icons.Rounded.Hub)
+        EmptyStateIcon(
+            icon = Icons.Rounded.Hub,
+            label = if (hasQuery) "无匹配项" else "暂无策略组"
+        )
         return
     }
+    val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -105,18 +107,25 @@ internal fun ProxyGroupsList(
             val group = dg.group
             val nodeRows = dg.nodes.chunked(columns)
             val showRows = dg.expanded && nodeRows.isNotEmpty()
-            val headerShape = if (showRows) GroupHeaderExpandedShape else GroupHeaderCollapsedShape
 
             item(key = "hdr_${group.name}", contentType = "group_header") {
-                ProxyGroupHeader(
-                    group = group,
-                    shape = headerShape,
-                    expanded = dg.expanded,
-                    canLocate = group.selected.isNotBlank() && dg.nodes.isNotEmpty(),
-                    onToggleExpand = { onToggleExpand(group.name, !dg.expanded) },
-                    onLocate = { onLocate(group) },
-                    onTestGroup = { onTestGroup(group.name) }
-                )
+                Box(
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = fadeSpec,
+                        placementSpec = placementSpec,
+                        fadeOutSpec = fadeSpec
+                    )
+                ) {
+                    ProxyGroupHeader(
+                        group = group,
+                        expanded = dg.expanded,
+                        hasRows = showRows,
+                        canLocate = group.selected.isNotBlank() && dg.nodes.isNotEmpty(),
+                        onToggleExpand = { onToggleExpand(group.name, !dg.expanded) },
+                        onLocate = { onLocate(group) },
+                        onTestGroup = { onTestGroup(group.name) }
+                    )
+                }
             }
 
             if (showRows) {
@@ -124,15 +133,22 @@ internal fun ProxyGroupsList(
                     items = nodeRows,
                     key = { rowIdx, _ -> "row_${group.name}_${columns}_$rowIdx" },
                     contentType = { _, _ -> "node_row" }
-                ) { rowIdx, rowNodes ->
-                    NodeRowContainer(
-                        rowNodes = rowNodes,
-                        selectedName = group.selected,
-                        singleColumn = singleColumn,
-                        isLastRow = rowIdx == nodeRows.lastIndex,
-                        onNodeClick = { node -> onSelectNode(group.name, node.name) },
-                        onNodeDelayClick = { node -> onTestNodeDelay(group.name, node.name) }
-                    )
+                ) { _, rowNodes ->
+                    Box(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = fadeSpec,
+                            placementSpec = placementSpec,
+                            fadeOutSpec = fadeSpec
+                        )
+                    ) {
+                        NodeRowContainer(
+                            rowNodes = rowNodes,
+                            selectedName = group.selected,
+                            singleColumn = singleColumn,
+                            onNodeClick = { node -> onSelectNode(group.name, node.name) },
+                            onNodeDelayClick = { node -> onTestNodeDelay(group.name, node.name) }
+                        )
+                    }
                 }
             }
 
@@ -143,6 +159,7 @@ internal fun ProxyGroupsList(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ProxyProvidersList(
     providers: List<ProxyProviderUi>,
@@ -155,9 +172,15 @@ internal fun ProxyProvidersList(
 ) {
     val columns = if (singleColumn) 1 else 2
     if (providers.isEmpty()) {
-        EmptyStateIcon(icon = Icons.Rounded.CloudDownload)
+        EmptyStateIcon(
+            icon = Icons.Rounded.CloudDownload,
+            label = "暂无集合"
+        )
         return
     }
+    val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
@@ -166,17 +189,24 @@ internal fun ProxyProvidersList(
             val expanded = expandedMap[p.name] ?: false
             val nodeRows = p.nodes.chunked(columns)
             val showRows = expanded && nodeRows.isNotEmpty()
-            val headerShape = if (showRows) GroupHeaderExpandedShape else GroupHeaderCollapsedShape
 
             item(key = "phdr_${p.name}", contentType = "provider_header") {
-                ProxyProviderHeader(
-                    provider = p,
-                    shape = headerShape,
-                    expanded = expanded,
-                    onToggleExpand = { onToggleExpand(p.name, !expanded) },
-                    onRefresh = { onRefresh(p) },
-                    onTestProvider = { onTestProvider(p.name) }
-                )
+                Box(
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = fadeSpec,
+                        placementSpec = placementSpec,
+                        fadeOutSpec = fadeSpec
+                    )
+                ) {
+                    ProxyProviderHeader(
+                        provider = p,
+                        expanded = expanded,
+                        hasRows = showRows,
+                        onToggleExpand = { onToggleExpand(p.name, !expanded) },
+                        onRefresh = { onRefresh(p) },
+                        onTestProvider = { onTestProvider(p.name) }
+                    )
+                }
             }
 
             if (showRows) {
@@ -184,15 +214,22 @@ internal fun ProxyProvidersList(
                     items = nodeRows,
                     key = { rowIdx, _ -> "prow_${p.name}_${columns}_$rowIdx" },
                     contentType = { _, _ -> "provider_node_row" }
-                ) { rowIdx, rowNodes ->
-                    NodeRowContainer(
-                        rowNodes = rowNodes,
-                        selectedName = null,
-                        singleColumn = singleColumn,
-                        isLastRow = rowIdx == nodeRows.lastIndex,
-                        onNodeClick = { node -> onTestNodeDelay(p.name, node.name) },
-                        onNodeDelayClick = { node -> onTestNodeDelay(p.name, node.name) }
-                    )
+                ) { _, rowNodes ->
+                    Box(
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = fadeSpec,
+                            placementSpec = placementSpec,
+                            fadeOutSpec = fadeSpec
+                        )
+                    ) {
+                        NodeRowContainer(
+                            rowNodes = rowNodes,
+                            selectedName = null,
+                            singleColumn = singleColumn,
+                            onNodeClick = { node -> onTestNodeDelay(p.name, node.name) },
+                            onNodeDelayClick = { node -> onTestNodeDelay(p.name, node.name) }
+                        )
+                    }
                 }
             }
 
@@ -208,48 +245,36 @@ private fun NodeRowContainer(
     rowNodes: List<ProxyNodeUi>,
     selectedName: String?,
     singleColumn: Boolean,
-    isLastRow: Boolean,
     onNodeClick: (ProxyNodeUi) -> Unit,
     onNodeDelayClick: (ProxyNodeUi) -> Unit
 ) {
-    Surface(
-        shape = if (isLastRow) GroupRowLastShape else GroupRowMiddleShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        if (singleColumn) {
-            val node = rowNodes.first()
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = if (isLastRow) 12.dp else 8.dp)
-            ) {
-                ProxyNodeSingleRowTile(
+    if (singleColumn) {
+        val node = rowNodes.first()
+        ProxyNodeSingleRowTile(
+            node = node,
+            selected = selectedName != null && node.name == selectedName,
+            onClick = { onNodeClick(node) },
+            onDelayClick = { onNodeDelayClick(node) },
+            modifier = Modifier.padding(top = 8.dp)
+        )
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            rowNodes.forEach { node ->
+                ProxyNodeTile(
                     node = node,
                     selected = selectedName != null && node.name == selectedName,
                     onClick = { onNodeClick(node) },
-                    onDelayClick = { onNodeDelayClick(node) }
+                    onDelayClick = { onNodeDelayClick(node) },
+                    modifier = Modifier.weight(1f)
                 )
             }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp, bottom = if (isLastRow) 12.dp else 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                rowNodes.forEach { node ->
-                    ProxyNodeTile(
-                        node = node,
-                        selected = selectedName != null && node.name == selectedName,
-                        onClick = { onNodeClick(node) },
-                        onDelayClick = { onNodeDelayClick(node) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (rowNodes.size == 1) {
-                    Spacer(modifier = Modifier.weight(1f))
-                }
+            if (rowNodes.size == 1) {
+                Spacer(modifier = Modifier.weight(1f))
             }
         }
     }

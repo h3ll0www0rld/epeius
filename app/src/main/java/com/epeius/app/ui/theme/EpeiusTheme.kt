@@ -1,22 +1,31 @@
 package com.epeius.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.epeius.app.data.model.ThemeMode
 
@@ -66,9 +75,40 @@ private val FallbackLightColorScheme = lightColorScheme(
     error = Color(0xFFBA1A1A)
 )
 
-val LatencyLow = Color(0xFF2E9E5B)
-val LatencyMedium = Color(0xFFD18A1F)
-val LatencyHigh = Color(0xFFC9443A)
+@Immutable
+data class EpeiusSemanticColors(
+    val latencyLow: Color,
+    val latencyMedium: Color,
+    val latencyHigh: Color,
+    val latencyLowContainer: Color,
+    val latencyMediumContainer: Color,
+    val latencyHighContainer: Color
+)
+
+private val LightSemanticColors = EpeiusSemanticColors(
+    latencyLow = Color(0xFF1B7A43),
+    latencyMedium = Color(0xFF9A5B00),
+    latencyHigh = Color(0xFFB3261E),
+    latencyLowContainer = Color(0xFFD8F3E1),
+    latencyMediumContainer = Color(0xFFFFE8C2),
+    latencyHighContainer = Color(0xFFF9DEDC)
+)
+
+private val DarkSemanticColors = EpeiusSemanticColors(
+    latencyLow = Color(0xFF6DD58C),
+    latencyMedium = Color(0xFFFFC15E),
+    latencyHigh = Color(0xFFFF897D),
+    latencyLowContainer = Color(0xFF1B3B28),
+    latencyMediumContainer = Color(0xFF423015),
+    latencyHighContainer = Color(0xFF4D2320)
+)
+
+private val LocalEpeiusColors = staticCompositionLocalOf { LightSemanticColors }
+
+val MaterialTheme.epeiusColors: EpeiusSemanticColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalEpeiusColors.current
 
 val TabularTextStyle = TextStyle(
     fontFamily = FontFamily.Default,
@@ -77,7 +117,35 @@ val TabularTextStyle = TextStyle(
     lineHeight = 18.sp
 )
 
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
+
+private val EpeiusShapes = Shapes(
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(24.dp)
+)
+
 private val EpeiusTypography = Typography(
+    displaySmall = TextStyle(
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp
+    ),
+    headlineMedium = TextStyle(
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.3).sp
+    ),
+    headlineSmall = TextStyle(
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.2).sp
+    ),
     titleLarge = TextStyle(
         fontSize = 22.sp,
         lineHeight = 28.sp,
@@ -110,6 +178,18 @@ private val EpeiusTypography = Typography(
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium
     )
+)
+
+private fun harmonizeSemanticColors(
+    base: EpeiusSemanticColors,
+    scheme: ColorScheme
+): EpeiusSemanticColors = EpeiusSemanticColors(
+    latencyLow = lerp(base.latencyLow, scheme.primary, 0.06f),
+    latencyMedium = lerp(base.latencyMedium, scheme.primary, 0.06f),
+    latencyHigh = lerp(base.latencyHigh, scheme.primary, 0.06f),
+    latencyLowContainer = lerp(base.latencyLowContainer, scheme.surfaceContainer, 0.15f),
+    latencyMediumContainer = lerp(base.latencyMediumContainer, scheme.surfaceContainer, 0.15f),
+    latencyHighContainer = lerp(base.latencyHighContainer, scheme.surfaceContainer, 0.15f)
 )
 
 internal fun tuneDynamicColorScheme(base: ColorScheme, darkTheme: Boolean): ColorScheme =
@@ -164,11 +244,20 @@ fun EpeiusTheme(
         darkTheme -> FallbackDarkColorScheme
         else -> FallbackLightColorScheme
     }
+    val semanticColors = remember(colorScheme, darkTheme) {
+        harmonizeSemanticColors(
+            base = if (darkTheme) DarkSemanticColors else LightSemanticColors,
+            scheme = colorScheme
+        )
+    }
 
-    MaterialExpressiveTheme(
-        colorScheme = colorScheme,
-        motionScheme = MotionScheme.expressive(),
-        typography = EpeiusTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalEpeiusColors provides semanticColors) {
+        MaterialExpressiveTheme(
+            colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
+            shapes = EpeiusShapes,
+            typography = EpeiusTypography,
+            content = content
+        )
+    }
 }

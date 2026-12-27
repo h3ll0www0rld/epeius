@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,8 +41,6 @@ private object EpeiusImageLoader {
         }
 }
 
-private val IconShape = RoundedCornerShape(10.dp)
-
 @Composable
 fun ProxyGroupIcon(
     iconUrl: String?,
@@ -56,7 +53,7 @@ fun ProxyGroupIcon(
     Box(
         modifier = modifier
             .size(size)
-            .clip(IconShape),
+            .clip(MaterialTheme.shapes.small),
         contentAlignment = Alignment.Center
     ) {
         if (iconUrl.isNullOrBlank()) {

@@ -3,40 +3,31 @@ package com.epeius.app.ui.screen.activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
-import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,19 +48,14 @@ import com.epeius.app.data.model.ConnectionUi
 import com.epeius.app.data.model.LogEntryUi
 import com.epeius.app.data.model.LogLevel
 import com.epeius.app.ui.EpeiusViewModel
+import com.epeius.app.ui.components.CompactSearchPill
 import com.epeius.app.ui.components.ConnectedModeSelector
 import com.epeius.app.ui.components.EmptyStateIcon
+import com.epeius.app.ui.components.segmentedItems
 import com.epeius.app.ui.screen.settings.sub.rules.RuleEditorSheet
-import com.epeius.app.ui.theme.TabularTextStyle
 import kotlinx.coroutines.launch
 
-private enum class ConnectionSort(val label: String) {
-    TIME("时间"),
-    DOWNLOAD("下载"),
-    UPLOAD("上传")
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ActivityScreen(viewModel: EpeiusViewModel) {
     val liveConnections by viewModel.connections.collectAsStateWithLifecycle()
@@ -97,7 +83,7 @@ fun ActivityScreen(viewModel: EpeiusViewModel) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     DisposableEffect(Unit) {
         viewModel.setActivityScreenActive(true)
@@ -147,67 +133,33 @@ fun ActivityScreen(viewModel: EpeiusViewModel) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            ActivityTopBar(
                 scrollBehavior = scrollBehavior,
-                title = { Text("活动", style = MaterialTheme.typography.titleLarge) },
-                actions = {
-                    IconButton(onClick = {
-                        if (!paused) {
-                            frozenConnections = liveConnections
-                            frozenLogs = liveLogs
-                        }
-                        paused = !paused
-                    }) {
-                        Icon(
-                            imageVector = if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            contentDescription = null
-                        )
+                tabIndex = tabIndex,
+                paused = paused,
+                searchVisible = searchVisible,
+                connSort = connSort,
+                sortMenuExpanded = sortMenuExpanded,
+                onTogglePause = {
+                    if (!paused) {
+                        frozenConnections = liveConnections
+                        frozenLogs = liveLogs
                     }
+                    paused = !paused
+                },
+                onSortMenuExpandedChange = { sortMenuExpanded = it },
+                onSelectSort = { connSort = it },
+                onToggleSearch = {
+                    searchVisible = !searchVisible
+                    if (!searchVisible) query = ""
+                },
+                onClear = {
                     if (tabIndex == 0) {
-                        Box {
-                            IconButton(onClick = { sortMenuExpanded = true }) {
-                                Icon(Icons.AutoMirrored.Rounded.Sort, contentDescription = null)
-                            }
-                            DropdownMenu(
-                                expanded = sortMenuExpanded,
-                                onDismissRequest = { sortMenuExpanded = false }
-                            ) {
-                                ConnectionSort.entries.forEach { sort ->
-                                    DropdownMenuItem(
-                                        text = { Text(sort.label) },
-                                        leadingIcon = {
-                                            if (connSort == sort) {
-                                                Icon(Icons.Rounded.Check, contentDescription = null)
-                                            }
-                                        },
-                                        onClick = {
-                                            connSort = sort
-                                            sortMenuExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    IconButton(onClick = {
-                        searchVisible = !searchVisible
-                        if (!searchVisible) query = ""
-                    }) {
-                        Icon(
-                            imageVector = if (searchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
-                            contentDescription = null
-                        )
-                    }
-                    IconButton(onClick = {
-                        if (tabIndex == 0) {
-                            viewModel.closeAllConnections()
-                            if (paused) frozenConnections = emptyList()
-                        } else {
-                            viewModel.clearLogs()
-                            if (paused) frozenLogs = emptyList()
-                        }
-                    }) {
-                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null)
+                        viewModel.closeAllConnections()
+                        if (paused) frozenConnections = emptyList()
+                    } else {
+                        viewModel.clearLogs()
+                        if (paused) frozenLogs = emptyList()
                     }
                 }
             )
@@ -225,16 +177,18 @@ fun ActivityScreen(viewModel: EpeiusViewModel) {
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
 
-            AnimatedVisibility(visible = searchVisible) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("筛选") },
-                    singleLine = true,
-                    textStyle = TabularTextStyle,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp)
+            AnimatedVisibility(
+                visible = searchVisible,
+                enter = expandVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                    fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                    fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+            ) {
+                CompactSearchPill(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = if (tabIndex == 0) "筛选连接" else "筛选日志",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                 )
             }
 
@@ -252,20 +206,23 @@ fun ActivityScreen(viewModel: EpeiusViewModel) {
                     }
                 }
                 if (filteredConnections.isEmpty()) {
-                    EmptyStateIcon(icon = Icons.Rounded.SwapVert)
+                    EmptyStateIcon(
+                        icon = Icons.Rounded.SwapVert,
+                        label = if (query.isNotBlank() || netFilter != "ALL") "无匹配项" else "暂无连接"
+                    )
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        items(
+                        segmentedItems(
                             items = filteredConnections,
                             key = { it.id },
-                            contentType = { "conn" }
-                        ) { conn ->
+                            contentType = "conn"
+                        ) { index, count, conn ->
                             ConnectionRow(
                                 conn = conn,
+                                shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape,
                                 appLabel = if (conn.process.isNotBlank()) appLabelMap[conn.process] ?: conn.process else null,
                                 viewModel = viewModel,
                                 onClick = { selectedConnection = conn }
@@ -294,20 +251,23 @@ fun ActivityScreen(viewModel: EpeiusViewModel) {
                     }
                 }
                 if (filteredLogs.isEmpty()) {
-                    EmptyStateIcon(icon = Icons.AutoMirrored.Rounded.Article)
+                    EmptyStateIcon(
+                        icon = Icons.AutoMirrored.Rounded.Article,
+                        label = if (query.isNotBlank() || levelFilter != null) "无匹配项" else "暂无日志"
+                    )
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                     ) {
-                        items(
+                        segmentedItems(
                             items = filteredLogs,
                             key = { it.id },
-                            contentType = { "log" }
-                        ) { entry ->
+                            contentType = "log"
+                        ) { index, count, entry ->
                             LogRow(
                                 entry = entry,
+                                shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape,
                                 onClick = {
                                     val cm = context.getSystemService(ClipboardManager::class.java)
                                     val text = "[${entry.timestamp}] [${entry.level.label}] ${entry.payload}"

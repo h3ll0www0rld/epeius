@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -36,18 +37,14 @@ import com.epeius.app.data.model.LogEntryUi
 import com.epeius.app.data.model.LogLevel
 import com.epeius.app.ui.EpeiusViewModel
 import com.epeius.app.ui.components.formatBytes
-import com.epeius.app.ui.theme.LatencyHigh
-import com.epeius.app.ui.theme.LatencyLow
-import com.epeius.app.ui.theme.LatencyMedium
 import com.epeius.app.ui.theme.TabularTextStyle
-
-private val AppIconShape = RoundedCornerShape(10.dp)
-private val ConnectionCardShape = RoundedCornerShape(16.dp)
-private val LogCardShape = RoundedCornerShape(12.dp)
+import com.epeius.app.ui.theme.epeiusColors
+import com.epeius.app.ui.theme.tabular
 
 @Composable
 internal fun ConnectionRow(
     conn: ConnectionUi,
+    shape: Shape,
     appLabel: String?,
     viewModel: EpeiusViewModel,
     onClick: () -> Unit
@@ -73,14 +70,14 @@ internal fun ConnectionRow(
 
     Surface(
         onClick = onClick,
-        shape = ConnectionCardShape,
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val bmp = iconBitmap
@@ -90,11 +87,11 @@ internal fun ConnectionRow(
                     contentDescription = null,
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(AppIconShape)
+                        .clip(MaterialTheme.shapes.small)
                 )
             } else {
                 Surface(
-                    shape = AppIconShape,
+                    shape = MaterialTheme.shapes.small,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                     modifier = Modifier.size(36.dp)
                 ) {
@@ -147,21 +144,24 @@ internal fun ConnectionRow(
 @Composable
 internal fun LogRow(
     entry: LogEntryUi,
+    shape: Shape,
     onClick: () -> Unit
 ) {
-    val levelColor = when (entry.level) {
-        LogLevel.DEBUG -> MaterialTheme.colorScheme.onSurfaceVariant
-        LogLevel.INFO -> LatencyLow
-        LogLevel.WARNING -> LatencyMedium
-        LogLevel.ERROR -> LatencyHigh
+    val semantic = MaterialTheme.epeiusColors
+    val (levelFg, levelBg) = when (entry.level) {
+        LogLevel.DEBUG ->
+            MaterialTheme.colorScheme.onSurfaceVariant to MaterialTheme.colorScheme.surfaceContainerHighest
+        LogLevel.INFO -> semantic.latencyLow to semantic.latencyLowContainer
+        LogLevel.WARNING -> semantic.latencyMedium to semantic.latencyMediumContainer
+        LogLevel.ERROR -> semantic.latencyHigh to semantic.latencyHighContainer
     }
     Surface(
         onClick = onClick,
-        shape = LogCardShape,
+        shape = shape,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -171,13 +171,20 @@ internal fun LogRow(
                     style = TabularTextStyle.copy(fontSize = MaterialTheme.typography.labelSmall.fontSize),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Text(
-                    text = entry.level.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = levelColor
-                )
+                Surface(
+                    shape = CircleShape,
+                    color = levelBg
+                ) {
+                    Text(
+                        text = entry.level.label,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = levelFg,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = entry.payload,
                 style = TabularTextStyle,
@@ -206,7 +213,7 @@ internal fun ConnectionDetailSheet(
         ) {
             Text(
                 text = "${conn.host}:${conn.port}",
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.titleMedium.tabular(),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
