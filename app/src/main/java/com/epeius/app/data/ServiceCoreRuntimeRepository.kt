@@ -196,10 +196,15 @@ class ServiceCoreRuntimeRepository(
             if (err.isNotEmpty()) {
                 stateSync.refreshConfigState(svc)
             } else {
-                if (stateSync.isCurrentVersion(ver)) {
+                val isCurrent = stateSync.isCurrentVersion(ver)
+                if (isCurrent) {
                     stateSync.refreshConfigState(svc, ver)
                 }
-                stateSync.scheduleRuntimeSync(needsReload = needsReload, rebuildTun = rebuildTun)
+                stateSync.scheduleRuntimeSync(
+                    needsReload = needsReload,
+                    rebuildTun = rebuildTun,
+                    dispatchNow = isCurrent
+                )
             }
         }
     }
@@ -300,7 +305,7 @@ class ServiceCoreRuntimeRepository(
 
         val rebuildTun = next.tun != prev.tun || next.general.ipv6 != prev.general.ipv6
         val svc = client.service.value ?: return
-        stateSync.bumpVersion()
+        val ver = stateSync.bumpVersion()
         scope.launch(configDispatcher) {
             val payload = ConfigJsonCodec.settingsToJson(next).toString()
             val err = runCatching { svc.patchSettingsJson(payload, rebuildTun) }
@@ -314,7 +319,11 @@ class ServiceCoreRuntimeRepository(
                 }
             } else {
                 _errorMessage.value = null
-                stateSync.scheduleRuntimeSync(needsReload = true, rebuildTun = rebuildTun)
+                stateSync.scheduleRuntimeSync(
+                    needsReload = true,
+                    rebuildTun = rebuildTun,
+                    dispatchNow = stateSync.isCurrentVersion(ver)
+                )
             }
         }
     }
@@ -326,7 +335,11 @@ class ServiceCoreRuntimeRepository(
         _errorMessage.value = err.ifEmpty { null }
         if (err.isEmpty()) {
             stateSync.refreshConfigState(svc, ver)
-            stateSync.scheduleRuntimeSync(needsReload = true, rebuildTun = true)
+            stateSync.scheduleRuntimeSync(
+                needsReload = true,
+                rebuildTun = true,
+                dispatchNow = stateSync.isCurrentVersion(ver)
+            )
         }
         err
     }

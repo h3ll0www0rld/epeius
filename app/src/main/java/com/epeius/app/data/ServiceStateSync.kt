@@ -190,12 +190,18 @@ internal class ServiceStateSync(
         }
     }
 
-    fun scheduleRuntimeSync(needsReload: Boolean, rebuildTun: Boolean) {
+    fun scheduleRuntimeSync(
+        needsReload: Boolean,
+        rebuildTun: Boolean,
+        dispatchNow: Boolean = true
+    ) {
         synchronized(syncLock) {
             if (needsReload) pendingReload = true
             if (rebuildTun) pendingRebuildTun = true
         }
-        runtimeSyncTrigger.trySend(Unit)
+        if (dispatchNow) {
+            runtimeSyncTrigger.trySend(Unit)
+        }
     }
 
     suspend fun refreshConfigState(svc: IEpeiusService, expectedVersion: Long? = null) =
