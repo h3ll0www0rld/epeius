@@ -36,7 +36,6 @@ object MihomoBridge {
     external fun nativeGetConnectionsJson(): String
     external fun nativeCloseConnection(id: String)
     external fun nativeCloseAllConnections()
-    external fun nativeGetLogsJson(): String
     external fun nativeGetLogsSinceJson(afterId: Long, epoch: Long): String
     external fun nativeClearLogs()
     external fun nativeSetMode(mode: String): Boolean
@@ -54,5 +53,4 @@ object MihomoBridge {
     external fun nativeDeleteRuleProvider(name: String): String
     external fun nativeReorderEntities(kind: String, namesJson: String): String
     external fun nativeImportRawConfig(rawYaml: String): String
-    external fun nativeValidateConfig(rawYaml: String): String
 }

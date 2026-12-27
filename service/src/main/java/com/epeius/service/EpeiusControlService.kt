@@ -29,7 +29,6 @@ class EpeiusControlService : Service() {
         override fun getConnectionsJson(): String = CoreHost.getConnectionsJson()
         override fun closeConnection(id: String) = CoreHost.closeConnection(id)
         override fun closeAllConnections() = CoreHost.closeAllConnections()
-        override fun getLogsJson(): String = CoreHost.getLogsJson()
         override fun getLogsSinceJson(afterId: Long, epoch: Long): String =
             CoreHost.getLogsSinceJson(afterId, epoch)
         override fun clearLogs() = CoreHost.clearLogs()

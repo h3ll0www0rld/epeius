@@ -296,9 +296,6 @@ internal object RuntimeJsonCodec {
         }
     }
 
-    fun parseLogs(jsonStr: String): List<LogEntryUi> =
-        parseLogArray(JSONArray(jsonStr))
-
     fun parseLogsDelta(jsonStr: String): LogDelta {
         val obj = JSONObject(jsonStr)
         val arr = obj.optJSONArray("entries") ?: JSONArray()

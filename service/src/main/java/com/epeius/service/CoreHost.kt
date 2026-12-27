@@ -184,7 +184,6 @@ object CoreHost {
     fun getConnectionsJson(): String = withCore("[]") { MihomoBridge.nativeGetConnectionsJson() }
     fun closeConnection(id: String) = withCore(Unit) { MihomoBridge.nativeCloseConnection(id) }
     fun closeAllConnections() = withCore(Unit) { MihomoBridge.nativeCloseAllConnections() }
-    fun getLogsJson(): String = withCore("[]") { MihomoBridge.nativeGetLogsJson() }
     fun getLogsSinceJson(afterId: Long, epoch: Long): String =
         withCore("{\"epoch\":0,\"latestId\":0,\"reset\":true,\"entries\":[]}") {
             MihomoBridge.nativeGetLogsSinceJson(afterId, epoch)

@@ -142,6 +142,13 @@ internal fun tuneDynamicColorScheme(base: ColorScheme, darkTheme: Boolean): Colo
         )
     }
 
+@Composable
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EpeiusTheme(
@@ -149,11 +156,7 @@ fun EpeiusTheme(
     dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val darkTheme = when (themeMode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
+    val darkTheme = themeMode.isDark()
     val context = LocalContext.current
     val colorScheme = when {
         dynamicColor && darkTheme -> tuneDynamicColorScheme(dynamicDarkColorScheme(context), true)

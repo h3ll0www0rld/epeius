@@ -1,11 +1,6 @@
 package main
 
-import (
-	"encoding/json"
-	"strings"
-
-	"gopkg.in/yaml.v3"
-)
+import "encoding/json"
 
 func PatchSettings(configPath string, settingsJson string) error {
 	var in ConfigModelJson
@@ -230,16 +225,7 @@ func BuildAndroidRuntimeYaml(raw []byte, tunFd int) ([]byte, error) {
 	mapSetBool(tun, "strict-route", false)
 	mapSetBool(tun, "auto-redirect", false)
 
-	var buf strings.Builder
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(doc); err != nil {
-		return nil, err
-	}
-	if err := enc.Close(); err != nil {
-		return nil, err
-	}
-	return []byte(buf.String()), nil
+	return encodeYamlDoc(doc)
 }
 
 func BuildAndroidOfflineYaml(raw []byte) ([]byte, error) {
@@ -253,14 +239,5 @@ func BuildAndroidOfflineYaml(raw []byte) ([]byte, error) {
 	mapDelete(root, "dns")
 	mapDelete(root, "rules")
 	mapDelete(root, "sub-rules")
-	var buf strings.Builder
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	if err := enc.Encode(doc); err != nil {
-		return nil, err
-	}
-	if err := enc.Close(); err != nil {
-		return nil, err
-	}
-	return []byte(buf.String()), nil
+	return encodeYamlDoc(doc)
 }

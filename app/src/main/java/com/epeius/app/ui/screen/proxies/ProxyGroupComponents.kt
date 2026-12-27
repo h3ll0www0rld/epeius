@@ -144,9 +144,6 @@ internal fun ProxyNodeTile(
     onDelayClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hasDelay = node.delayMs != null && node.delayMs > 0
-    val dColor = delayColor(node.delayMs)
-
     Surface(
         onClick = onClick,
         shape = NodeTileShape,
@@ -187,39 +184,11 @@ internal fun ProxyNodeTile(
                     },
                     maxLines = 1
                 )
-                Box(
-                    modifier = Modifier.clickable(onClick = onDelayClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (node.testing) {
-                        LoadingIndicator(modifier = Modifier.size(14.dp))
-                    } else if (hasDelay) {
-                        Surface(
-                            shape = BadgeShape,
-                            color = dColor.copy(alpha = 0.14f)
-                        ) {
-                            Text(
-                                text = formatDelay(node.delayMs),
-                                style = TabularTextStyle.copy(
-                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                color = dColor,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = formatDelay(node.delayMs),
-                            style = TabularTextStyle.copy(
-                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = dColor,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                        )
-                    }
-                }
+                NodeDelayBadge(
+                    delayMs = node.delayMs,
+                    testing = node.testing,
+                    onClick = onDelayClick
+                )
             }
         }
     }

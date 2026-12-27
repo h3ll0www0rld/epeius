@@ -17,11 +17,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -43,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.epeius.app.ui.components.SheetSaveDeleteBar
 import com.epeius.app.data.DnsPresets
 import com.epeius.app.data.DnsProtocol
 import com.epeius.app.data.DnsServerSpec
@@ -318,32 +316,11 @@ internal fun DnsEditorSheet(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (initialUrl != null && onDelete != null) {
-                    Button(
-                        onClick = onDelete,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                        ),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("删除")
-                    }
-                }
-                Button(
-                    enabled = canSave,
-                    onClick = { onSave(assembledUrl) },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("保存")
-                }
-            }
+            SheetSaveDeleteBar(
+                canSave = canSave,
+                onSave = { onSave(assembledUrl) },
+                onDelete = if (initialUrl != null) onDelete else null
+            )
         }
     }
 }

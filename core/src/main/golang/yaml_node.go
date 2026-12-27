@@ -177,17 +177,25 @@ func parseYamlRoot(raw []byte) (*yaml.Node, *yaml.Node, error) {
 	return &doc, root, nil
 }
 
-func saveYamlDocAtomic(configPath string, doc *yaml.Node) error {
+func encodeYamlDoc(doc *yaml.Node) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(doc); err != nil {
-		return err
+		return nil, err
 	}
 	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func saveYamlDocAtomic(configPath string, doc *yaml.Node) error {
+	data, err := encodeYamlDoc(doc)
+	if err != nil {
 		return err
 	}
-	return WriteFileAtomic(configPath, buf.Bytes())
+	return WriteFileAtomic(configPath, data)
 }
 
 func derefAlias(n *yaml.Node) *yaml.Node {

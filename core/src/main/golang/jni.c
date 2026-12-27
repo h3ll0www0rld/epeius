@@ -27,7 +27,6 @@ extern char *goUpdateRuleProvider(char *name);
 extern char *goGetConnectionsJson(void);
 extern void goCloseConnection(char *id);
 extern void goCloseAllConnections(void);
-extern char *goGetLogsJson(void);
 extern char *goGetLogsSinceJson(long long afterId, long long epoch);
 extern void goClearLogs(void);
 extern int goSetMode(char *mode);
@@ -45,7 +44,6 @@ extern char *goUpsertRuleProviderJson(char *oldName, char *providerJson);
 extern char *goDeleteRuleProvider(char *name);
 extern char *goReorderEntities(char *kind, char *namesJson);
 extern char *goImportRawConfig(char *rawYaml);
-extern char *goValidateConfig(char *rawYaml);
 
 static jstring wrap_and_free(JNIEnv *env, char *str) {
     if (str == NULL) return (*env)->NewStringUTF(env, "");
@@ -216,11 +214,6 @@ JNIEXPORT void JNICALL BRIDGE(nativeCloseAllConnections)(JNIEnv *env, jobject th
     goCloseAllConnections();
 }
 
-JNIEXPORT jstring JNICALL BRIDGE(nativeGetLogsJson)(JNIEnv *env, jobject thiz) {
-    (void)thiz;
-    return call_go_str0(env, goGetLogsJson);
-}
-
 JNIEXPORT jstring JNICALL BRIDGE(nativeGetLogsSinceJson)(JNIEnv *env, jobject thiz, jlong afterId, jlong epoch) {
     (void)thiz;
     return wrap_and_free(env, goGetLogsSinceJson((long long)afterId, (long long)epoch));
@@ -305,11 +298,6 @@ JNIEXPORT jstring JNICALL BRIDGE(nativeReorderEntities)(JNIEnv *env, jobject thi
 JNIEXPORT jstring JNICALL BRIDGE(nativeImportRawConfig)(JNIEnv *env, jobject thiz, jstring rawYaml) {
     (void)thiz;
     return call_go_str1(env, rawYaml, goImportRawConfig);
-}
-
-JNIEXPORT jstring JNICALL BRIDGE(nativeValidateConfig)(JNIEnv *env, jobject thiz, jstring rawYaml) {
-    (void)thiz;
-    return call_go_str1(env, rawYaml, goValidateConfig);
 }
 
 #endif

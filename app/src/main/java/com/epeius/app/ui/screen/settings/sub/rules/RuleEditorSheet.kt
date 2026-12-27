@@ -23,10 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -56,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.epeius.app.data.RuleCodec
+import com.epeius.app.ui.components.SheetSaveDeleteBar
 import com.epeius.app.data.model.InstalledAppUi
 import com.epeius.app.ui.components.CompactSearchPill
 import com.epeius.app.ui.components.ConnectedModeSelector
@@ -219,40 +217,19 @@ fun RuleEditorSheet(
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (isEditMode && onDelete != null) {
-                    Button(
-                        onClick = onDelete,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                        ),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("删除")
-                    }
-                }
-                Button(
-                    enabled = canSave,
-                    onClick = {
-                        val ruleStr = RuleCodec.formatRuleString(
-                            type = ruleType,
-                            payload = payload,
-                            proxy = proxy,
-                            noResolve = showNoResolve && noResolve
-                        )
-                        onSave(ruleStr, insertPos == 0)
-                    },
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text("保存")
-                }
-            }
+            SheetSaveDeleteBar(
+                canSave = canSave,
+                onSave = {
+                    val ruleStr = RuleCodec.formatRuleString(
+                        type = ruleType,
+                        payload = payload,
+                        proxy = proxy,
+                        noResolve = showNoResolve && noResolve
+                    )
+                    onSave(ruleStr, insertPos == 0)
+                },
+                onDelete = if (isEditMode) onDelete else null
+            )
         }
     }
 

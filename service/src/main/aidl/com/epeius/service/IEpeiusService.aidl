@@ -21,7 +21,6 @@ interface IEpeiusService {
     String getConnectionsJson();
     void closeConnection(String id);
     void closeAllConnections();
-    String getLogsJson();
     String getLogsSinceJson(long afterId, long epoch);
     void clearLogs();
     boolean setMode(String mode);

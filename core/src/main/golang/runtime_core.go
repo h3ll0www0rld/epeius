@@ -302,13 +302,6 @@ func (c *coreController) snapshotJson() string {
 	return string(b)
 }
 
-func (c *coreController) logsJson() string {
-	c.logMu.Lock()
-	defer c.logMu.Unlock()
-	b, _ := json.Marshal(c.logs)
-	return string(b)
-}
-
 func (c *coreController) logsSinceJson(afterID int64, epoch int64) string {
 	c.logMu.Lock()
 	defer c.logMu.Unlock()

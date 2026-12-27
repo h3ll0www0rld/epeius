@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -32,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.epeius.app.data.model.RuleProviderUi
 import com.epeius.app.ui.EpeiusViewModel
+import com.epeius.app.ui.components.EditorSaveDeleteActions
 import com.epeius.app.ui.components.NavSegmentedItem
 import com.epeius.app.ui.components.SingleChoiceDialog
 import com.epeius.app.ui.components.SingleEntityPickerSheet
@@ -77,23 +75,9 @@ fun RuleProviderEditorScreen(
                     }
                 },
                 actions = {
-                    if (original != null) {
-                        IconButton(
-                            onClick = {
-                                viewModel.deleteRuleProvider(original.name)
-                                onBack()
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                    IconButton(
-                        enabled = canSave,
-                        onClick = {
+                    EditorSaveDeleteActions(
+                        canSave = canSave,
+                        onSave = {
                             val ext = when (draft.format) {
                                 "mrs" -> "mrs"
                                 "text" -> "txt"
@@ -105,10 +89,14 @@ fun RuleProviderEditorScreen(
                                 draft.copy(name = draft.name.trim(), path = finalPath)
                             )
                             onBack()
+                        },
+                        onDelete = original?.let { target ->
+                            {
+                                viewModel.deleteRuleProvider(target.name)
+                                onBack()
+                            }
                         }
-                    ) {
-                        Icon(Icons.Rounded.Save, contentDescription = null)
-                    }
+                    )
                 }
             )
         }

@@ -13,12 +13,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ContentPaste
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -39,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.epeius.app.data.ProxyUriParser
 import com.epeius.app.data.model.ProxyNodeConfig
 import com.epeius.app.ui.EpeiusViewModel
+import com.epeius.app.ui.components.EditorSaveDeleteActions
 import com.epeius.app.ui.components.NavSegmentedItem
 import com.epeius.app.ui.components.SwitchSegmentedItem
 import com.epeius.app.ui.components.segmentedSection
@@ -98,29 +96,19 @@ fun ProxyNodeEditorScreen(
                     }) {
                         Icon(Icons.Rounded.ContentPaste, contentDescription = null)
                     }
-                    if (original != null) {
-                        IconButton(
-                            onClick = {
-                                viewModel.deleteCustomProxy(original.name)
-                                onBack()
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                    IconButton(
-                        enabled = canSave,
-                        onClick = {
+                    EditorSaveDeleteActions(
+                        canSave = canSave,
+                        onSave = {
                             viewModel.upsertCustomProxy(original?.name, draft.copy(name = draft.name.trim()))
                             onBack()
+                        },
+                        onDelete = original?.let { target ->
+                            {
+                                viewModel.deleteCustomProxy(target.name)
+                                onBack()
+                            }
                         }
-                    ) {
-                        Icon(Icons.Rounded.Save, contentDescription = null)
-                    }
+                    )
                 }
             )
         }

@@ -182,13 +182,6 @@ func UpsertProxyGroup(configPath string, oldName string, groupJson string) error
 		seq.Content = append(seq.Content, entry)
 	}
 
-	setOptionalStr := func(key, val string) {
-		if val != "" {
-			mapSetStr(entry, key, val)
-		} else {
-			mapDelete(entry, key)
-		}
-	}
 	setOptionalBool := func(key string, val bool) {
 		if val {
 			mapSetBool(entry, key, true)
@@ -217,13 +210,13 @@ func UpsertProxyGroup(configPath string, oldName string, groupJson string) error
 		mapDelete(entry, "use")
 	}
 
-	setOptionalStr("icon", g.Icon)
-	setOptionalStr("empty-fallback", g.EmptyFallback)
-	setOptionalStr("filter", g.Filter)
-	setOptionalStr("exclude-filter", g.ExcludeFilter)
-	setOptionalStr("exclude-type", g.ExcludeType)
-	setOptionalStr("expected-status", g.ExpectedStatus)
-	setOptionalStr("url", g.URL)
+	setOptStr(entry, "icon", g.Icon)
+	setOptStr(entry, "empty-fallback", g.EmptyFallback)
+	setOptStr(entry, "filter", g.Filter)
+	setOptStr(entry, "exclude-filter", g.ExcludeFilter)
+	setOptStr(entry, "exclude-type", g.ExcludeType)
+	setOptStr(entry, "expected-status", g.ExpectedStatus)
+	setOptStr(entry, "url", g.URL)
 
 	setOptionalBool("hidden", g.Hidden)
 	setOptionalBool("disable-udp", g.DisableUDP)
@@ -232,7 +225,7 @@ func UpsertProxyGroup(configPath string, oldName string, groupJson string) error
 	setOptionalBool("include-all-providers", g.IncludeAllProviders)
 
 	if g.Type == "select" {
-		setOptionalStr("default-selected", g.DefaultSelected)
+		setOptStr(entry, "default-selected", g.DefaultSelected)
 		mapDelete(entry, "tolerance")
 		mapDelete(entry, "strategy")
 		mapDelete(entry, "hash-key")
@@ -258,8 +251,8 @@ func UpsertProxyGroup(configPath string, oldName string, groupJson string) error
 			mapDelete(entry, "strategy")
 			mapDelete(entry, "hash-key")
 		case "load-balance":
-			setOptionalStr("strategy", g.Strategy)
-			setOptionalStr("hash-key", g.HashKey)
+			setOptStr(entry, "strategy", g.Strategy)
+			setOptStr(entry, "hash-key", g.HashKey)
 			mapDelete(entry, "tolerance")
 		default: // fallback
 			mapDelete(entry, "tolerance")

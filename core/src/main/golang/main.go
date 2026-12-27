@@ -141,11 +141,6 @@ func goCloseAllConnections() {
 	core.mu.Unlock()
 }
 
-//export goGetLogsJson
-func goGetLogsJson() *C.char {
-	return C.CString(core.logsJson())
-}
-
 //export goGetLogsSinceJson
 func goGetLogsSinceJson(afterID C.longlong, epoch C.longlong) *C.char {
 	return C.CString(core.logsSinceJson(int64(afterID), int64(epoch)))
@@ -271,11 +266,6 @@ func goReorderEntities(kind *C.char, namesJson *C.char) *C.char {
 //export goImportRawConfig
 func goImportRawConfig(rawYaml *C.char) *C.char {
 	return C.CString(core.importRawConfig(C.GoString(rawYaml)))
-}
-
-//export goValidateConfig
-func goValidateConfig(rawYaml *C.char) *C.char {
-	return C.CString(validateConfigBytes([]byte(C.GoString(rawYaml))))
 }
 
 func main() {}
