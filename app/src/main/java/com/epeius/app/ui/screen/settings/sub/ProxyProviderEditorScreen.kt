@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -14,8 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,6 +77,20 @@ fun ProxyProviderEditorScreen(
                     }
                 },
                 actions = {
+                    if (original != null) {
+                        IconButton(
+                            onClick = {
+                                viewModel.deleteProxyProvider(original.name)
+                                onBack()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                     IconButton(
                         enabled = canSave,
                         onClick = {
@@ -104,7 +115,7 @@ fun ProxyProviderEditorScreen(
                 .imePadding(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
         ) {
-            val baseCount = if (draft.vehicleType == "http") 5 else 3
+            val baseCount = if (draft.vehicleType == "http") 6 else 3
             segmentedSection(keyPrefix = "base_${draft.vehicleType}", title = "基础", count = baseCount) { index, count ->
                 if (draft.vehicleType == "http") {
                     when (index) {
@@ -112,7 +123,8 @@ fun ProxyProviderEditorScreen(
                         1 -> NavSegmentedItem(index, count, "类型", draft.vehicleType) { activeChoice = "type" }
                         2 -> NavSegmentedItem(index, count, "订阅地址", draft.url.ifEmpty { "--" }) { activeText = "url" }
                         3 -> NavSegmentedItem(index, count, "文件路径", draft.path.ifEmpty { "--" }) { activeText = "path" }
-                        else -> NavSegmentedItem(index, count, "更新间隔", "${draft.interval} s") { activeText = "interval" }
+                        4 -> NavSegmentedItem(index, count, "更新间隔", "${draft.interval} s") { activeText = "interval" }
+                        else -> NavSegmentedItem(index, count, "下载代理", draft.proxy.ifEmpty { "默认" }) { activeSpecial = "proxy" }
                     }
                 } else {
                     when (index) {
@@ -171,27 +183,6 @@ fun ProxyProviderEditorScreen(
                     "up" -> NavSegmentedItem(index, count, "上行带宽", ov.up.ifEmpty { "--" }) { activeText = "up" }
                     "down" -> NavSegmentedItem(index, count, "下行带宽", ov.down.ifEmpty { "--" }) { activeText = "down" }
                     else -> NavSegmentedItem(index, count, "覆写表达式", "${ov.overrideExpr.size} 条") { activeSpecial = "overrideExpr" }
-                }
-            }
-
-            if (original != null) {
-                item(key = "delete_btn") {
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Button(
-                        onClick = {
-                            viewModel.deleteProxyProvider(original.name)
-                            onBack()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null)
-                        Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                        Text("删除")
-                    }
                 }
             }
 

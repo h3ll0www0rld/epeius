@@ -25,6 +25,8 @@ private val ClientFingerprints = listOf(
 )
 
 private val FlowOptions = listOf("无", "xtls-rprx-vision")
+private val PacketEncodingOptions = listOf("默认", "xudp", "packetaddr")
+private val XhttpModeOptions = listOf("默认", "auto", "packet-up", "stream-up", "stream-one")
 private val ObfsOptions = listOf("无", "salamander")
 private val SsPlugins = listOf("无", "obfs", "v2ray-plugin", "shadow-tls", "restls", "gost-plugin")
 
@@ -47,10 +49,20 @@ internal fun ProxyNodeEditorDialogs(
             onDraftChange(draft.copy(cipher = it))
         }
         "network" -> {
-            val opts = if (draft.type == "trojan") listOf("tcp", "ws", "grpc") else listOf("tcp", "ws", "grpc", "h2")
+            val opts = when (draft.type) {
+                "trojan" -> listOf("tcp", "ws", "grpc")
+                "vless" -> listOf("tcp", "ws", "grpc", "h2", "xhttp")
+                else -> listOf("tcp", "ws", "grpc", "h2")
+            }
             SingleChoiceDialog("传输协议", opts, draft.network, onDismissChoice) {
                 onDraftChange(draft.copy(network = it))
             }
+        }
+        "packetEncoding" -> SingleChoiceDialog("数据包编码", PacketEncodingOptions, draft.packetEncoding.ifEmpty { "默认" }, onDismissChoice) {
+            onDraftChange(draft.copy(packetEncoding = if (it == "默认") "" else it))
+        }
+        "xhttpMode" -> SingleChoiceDialog("XHTTP 模式", XhttpModeOptions, draft.xhttpMode.ifEmpty { "默认" }, onDismissChoice) {
+            onDraftChange(draft.copy(xhttpMode = if (it == "默认") "" else it))
         }
         "flow" -> SingleChoiceDialog("Flow", FlowOptions, draft.flow.ifEmpty { "无" }, onDismissChoice) {
             onDraftChange(draft.copy(flow = if (it == "无") "" else it))
@@ -120,6 +132,36 @@ internal fun ProxyNodeEditorDialogs(
         }
         "h2Host" -> TextValueDialog("H2 Host", draft.h2Host, onDismiss = onDismissText) {
             onDraftChange(draft.copy(h2Host = it)); onDismissText()
+        }
+        "xhttpPath" -> TextValueDialog("XHTTP 路径", draft.xhttpPath, onDismiss = onDismissText) {
+            onDraftChange(draft.copy(xhttpPath = it)); onDismissText()
+        }
+        "xhttpHost" -> TextValueDialog("XHTTP Host", draft.xhttpHost, onDismiss = onDismissText) {
+            onDraftChange(draft.copy(xhttpHost = it)); onDismissText()
+        }
+        "xhttpPaddingBytes" -> TextValueDialog("填充字节", draft.xhttpPaddingBytes, onDismiss = onDismissText) {
+            onDraftChange(draft.copy(xhttpPaddingBytes = it)); onDismissText()
+        }
+        "xhttpMaxConcurrency" -> TextValueDialog("最大并发", draft.xhttpReuseSettings.maxConcurrency, onDismiss = onDismissText) {
+            onDraftChange(draft.copy(xhttpReuseSettings = draft.xhttpReuseSettings.copy(maxConcurrency = it))); onDismissText()
+        }
+        "xhttpMaxConnections" -> TextValueDialog("最大连接数", draft.xhttpReuseSettings.maxConnections, onDismiss = onDismissText) {
+            onDraftChange(draft.copy(xhttpReuseSettings = draft.xhttpReuseSettings.copy(maxConnections = it))); onDismissText()
+        }
+        "xhttpCMaxReuseTimes" -> TextValueDialog("连接最大复用次数", draft.xhttpReuseSettings.cMaxReuseTimes, onDismiss = onDismissText) {
+            onDraftChange(draft.copy(xhttpReuseSettings = draft.xhttpReuseSettings.copy(cMaxReuseTimes = it))); onDismissText()
+        }
+        "xhttpHMaxRequestTimes" -> TextValueDialog("单连接最大请求数", draft.xhttpReuseSettings.hMaxRequestTimes, onDismiss = onDismissText) {
+            onDraftChange(draft.copy(xhttpReuseSettings = draft.xhttpReuseSettings.copy(hMaxRequestTimes = it))); onDismissText()
+        }
+        "xhttpHMaxReusableSecs" -> TextValueDialog("单连接最大复用时长", draft.xhttpReuseSettings.hMaxReusableSecs, onDismiss = onDismissText) {
+            onDraftChange(draft.copy(xhttpReuseSettings = draft.xhttpReuseSettings.copy(hMaxReusableSecs = it))); onDismissText()
+        }
+        "xhttpHKeepAlivePeriod" -> TextValueDialog("保活周期", draft.xhttpReuseSettings.hKeepAlivePeriod.toString(), isNumber = true, onDismiss = onDismissText) { v ->
+            v.toIntOrNull()?.takeIf { it >= 0 }?.let {
+                onDraftChange(draft.copy(xhttpReuseSettings = draft.xhttpReuseSettings.copy(hKeepAlivePeriod = it)))
+            }
+            onDismissText()
         }
         "obfsPassword" -> TextValueDialog("混淆密码", draft.obfsPassword, onDismiss = onDismissText) {
             onDraftChange(draft.copy(obfsPassword = it)); onDismissText()

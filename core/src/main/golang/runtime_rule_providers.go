@@ -15,19 +15,7 @@ func (c *coreController) ruleProvidersJson() string {
 	cfgItems := ReadRuleProvidersFromConfig(c.configPath)
 	c.configMu.Unlock()
 
-	c.mu.Lock()
-	running := c.running
-	c.mu.Unlock()
-
-	if !running {
-		sig := c.configSignature()
-		c.offlineMu.Lock()
-		needSync := c.offlineConfigSig != sig || c.offlineGroups == nil
-		c.offlineMu.Unlock()
-		if needSync {
-			_ = c.getOfflineGroups()
-		}
-	}
+	running := c.running.Load()
 
 	c.offlineMu.Lock()
 	offlineStats := make(map[string]offlineProviderStat, len(c.offlineRuleProviders))
@@ -58,6 +46,7 @@ func (c *coreController) ruleProvidersJson() string {
 					VehicleType: strings.ToLower(prov.VehicleType().String()),
 					URL:         meta.URL,
 					Path:        meta.Path,
+					Proxy:       meta.Proxy,
 					Interval:    meta.Interval,
 					RuleCount:   prov.Count(),
 					UpdatedAt:   updatedAt,
@@ -80,6 +69,7 @@ func (c *coreController) ruleProvidersJson() string {
 			VehicleType: meta.VehicleType,
 			URL:         meta.URL,
 			Path:        meta.Path,
+			Proxy:       meta.Proxy,
 			Interval:    meta.Interval,
 			RuleCount:   count,
 			UpdatedAt:   updatedAt,
@@ -90,9 +80,7 @@ func (c *coreController) ruleProvidersJson() string {
 }
 
 func (c *coreController) updateRuleProvider(name string) string {
-	c.mu.Lock()
-	running := c.running
-	c.mu.Unlock()
+	running := c.running.Load()
 
 	if running {
 		prov, ok := tunnel.RuleProviders()[name]

@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -95,9 +96,11 @@ func UpsertProxyProvider(configPath string, oldName string, providerJson string)
 	if p.VehicleType == "http" {
 		mapSetStr(entry, "url", p.URL)
 		mapSetInt(entry, "interval", p.Interval)
+		setOptStr(entry, "proxy", strings.TrimSpace(p.Proxy))
 	} else {
 		mapDelete(entry, "url")
 		mapDelete(entry, "interval")
+		mapDelete(entry, "proxy")
 	}
 	mapSetStr(entry, "path", p.Path)
 	if p.Filter != "" {

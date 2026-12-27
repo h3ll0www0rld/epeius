@@ -109,19 +109,7 @@ func (c *coreController) proxyProvidersJson() string {
 		}
 	}
 
-	c.mu.Lock()
-	running := c.running
-	c.mu.Unlock()
-
-	if !running {
-		sig := c.configSignature()
-		c.offlineMu.Lock()
-		needSync := c.offlineConfigSig != sig || c.offlineGroups == nil
-		c.offlineMu.Unlock()
-		if needSync {
-			_ = c.getOfflineGroups()
-		}
-	}
+	running := c.running.Load()
 
 	c.offlineMu.Lock()
 	offlineStats := make(map[string]offlineProviderStat, len(c.offlineProxyProviders))
@@ -145,6 +133,7 @@ func (c *coreController) proxyProvidersJson() string {
 					VehicleType:         strings.ToLower(prov.VehicleType().String()),
 					URL:                 meta.URL,
 					Path:                meta.Path,
+					Proxy:               meta.Proxy,
 					Interval:            meta.Interval,
 					HealthCheckEnable:   meta.HealthCheckEnable,
 					HealthCheckURL:      meta.HealthCheckURL,
@@ -176,6 +165,7 @@ func (c *coreController) proxyProvidersJson() string {
 			VehicleType:         meta.VehicleType,
 			URL:                 meta.URL,
 			Path:                meta.Path,
+			Proxy:               meta.Proxy,
 			Interval:            meta.Interval,
 			HealthCheckEnable:   meta.HealthCheckEnable,
 			HealthCheckURL:      meta.HealthCheckURL,
@@ -193,9 +183,7 @@ func (c *coreController) proxyProvidersJson() string {
 }
 
 func (c *coreController) updateProxyProvider(name string) string {
-	c.mu.Lock()
-	running := c.running
-	c.mu.Unlock()
+	running := c.running.Load()
 
 	if running {
 		prov, ok := tunnel.Providers()[name]

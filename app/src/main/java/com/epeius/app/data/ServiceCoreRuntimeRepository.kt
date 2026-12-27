@@ -39,6 +39,7 @@ class ServiceCoreRuntimeRepository(
 
     private val client = EpeiusServiceClient(context.applicationContext)
     private val configDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val tunnelActionMutex = Mutex()
     private val appearancePrefs = AppearancePreferences(context.applicationContext)
     private val initialAppearance = appearancePrefs.load()
 
@@ -85,22 +86,26 @@ class ServiceCoreRuntimeRepository(
     private val _errorMessage = MutableStateFlow<String?>(null)
     override val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    @Volatile private var lastConnectionsJson: String = ""
-    @Volatile private var activityActive: Boolean = false
-    @Volatile private var lastLogId: Long = 0L
-    @Volatile private var lastLogEpoch: Long = -1L
-    private val logMutex = Mutex()
-
     private val updatingProxyProviders: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
     private val updatingRuleProviders: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+
+    private val stateSync = ServiceStateSync(
+        serviceProvider = { client.service.value }, scope = scope,
+        appearance = _appearance, settings = _settings,
+        customProxies = _customProxies, proxyGroupConfigs = _proxyGroupConfigs,
+        proxyGroups = _proxyGroups, proxyProviders = _proxyProviders,
+        rules = _rules, ruleProviders = _ruleProviders,
+        tunnelState = _tunnelState, connections = _connections, logs = _logs,
+        errorMessage = _errorMessage,
+        updatingProxyProviders = updatingProxyProviders, updatingRuleProviders = updatingRuleProviders
+    )
 
     private val proxyActions = ServiceProxyActions(
         serviceProvider = { client.service.value }, scope = scope,
         proxyGroups = _proxyGroups, proxyProviders = _proxyProviders,
         customProxies = _customProxies, ruleProviders = _ruleProviders,
         errorMessage = _errorMessage,
-        updatingProxyProviders = updatingProxyProviders,
-        updatingRuleProviders = updatingRuleProviders
+        updatingProxyProviders = updatingProxyProviders, updatingRuleProviders = updatingRuleProviders
     )
 
     init {
@@ -108,76 +113,12 @@ class ServiceCoreRuntimeRepository(
         scope.launch {
             client.service.collectLatest { svc ->
                 if (svc == null) return@collectLatest
-                refreshStaticState(svc)
+                stateSync.refreshConfigState(svc)
+                stateSync.scheduleRuntimeSync(needsReload = false, rebuildTun = false)
                 while (true) {
-                    pollRuntime(svc)
+                    stateSync.pollRuntime(svc)
                     delay(1_000)
                 }
-            }
-        }
-    }
-
-    private suspend fun refreshStaticState(svc: IEpeiusService) = withContext(Dispatchers.IO) {
-        runCatching {
-            val parsed = ConfigJsonCodec.parseConfigModel(svc.readConfigModelJson(), _appearance.value)
-            if (parsed != null) {
-                _settings.value = parsed.settings
-                _customProxies.value = parsed.customProxies
-                _proxyGroupConfigs.value = parsed.proxyGroupConfigs
-            }
-            _proxyGroups.value = RuntimeJsonCodec.parseGroups(svc.proxyGroupsJson)
-            _proxyProviders.value = RuntimeJsonCodec.parseProviders(svc.proxyProvidersJson)
-                .map { it.copy(updating = it.name in updatingProxyProviders) }
-            _rules.value = RuntimeJsonCodec.parseRules(svc.rulesJson)
-            _ruleProviders.value = RuntimeJsonCodec.parseRuleProviders(svc.ruleProvidersJson)
-                .map { it.copy(updating = it.name in updatingRuleProviders) }
-        }
-    }
-
-    private suspend fun pollRuntime(svc: IEpeiusService) = withContext(Dispatchers.IO) {
-        runCatching {
-            val snap = JSONObject(svc.tunnelSnapshotJson)
-            val up = snap.optLong("upSpeedBps", 0)
-            val down = snap.optLong("downSpeedBps", 0)
-            val running = snap.optBoolean("running", false)
-            _tunnelState.update { prev ->
-                val history = if (running) {
-                    (prev.speedHistory + SpeedPoint(up, down)).takeLast(30)
-                } else {
-                    prev.speedHistory
-                }
-                prev.copy(
-                    running = running,
-                    uptimeSeconds = snap.optLong("uptimeSeconds", 0),
-                    mode = ProxyMode.fromYaml(snap.optString("mode", prev.mode.yamlValue)),
-                    upSpeedBps = up,
-                    downSpeedBps = down,
-                    totalUpBytes = snap.optLong("totalUpBytes", 0),
-                    totalDownBytes = snap.optLong("totalDownBytes", 0),
-                    memoryBytes = snap.optLong("memoryBytes", 0),
-                    activeConnections = snap.optInt("activeConnections", 0),
-                    speedHistory = history
-                )
-            }
-            if (activityActive) {
-                pollActivityData(svc)
-            }
-        }
-    }
-
-    private suspend fun pollActivityData(svc: IEpeiusService) = withContext(Dispatchers.IO) {
-        runCatching {
-            val connJson = svc.connectionsJson
-            if (connJson != lastConnectionsJson) {
-                lastConnectionsJson = connJson
-                _connections.value = RuntimeJsonCodec.parseConnections(connJson)
-            }
-            logMutex.withLock {
-                val delta = RuntimeJsonCodec.parseLogsDelta(svc.getLogsSinceJson(lastLogId, lastLogEpoch))
-                if (delta.reset) _logs.value = delta.entries.takeLast(500)
-                else if (delta.entries.isNotEmpty()) _logs.update { (it + delta.entries).takeLast(500) }
-                lastLogEpoch = delta.epoch
-                lastLogId = delta.latestId
             }
         }
     }
@@ -192,25 +133,31 @@ class ServiceCoreRuntimeRepository(
 
     override fun toggleTunnel() {
         val svc = client.service.value ?: return
-        scope.launch(configDispatcher) {
-            runCatching {
-                if (_tunnelState.value.running || svc.isRunning) {
-                    svc.stopTunnel()
-                    _errorMessage.value = null
-                    _tunnelState.update {
-                        it.copy(running = false, upSpeedBps = 0, downSpeedBps = 0, activeConnections = 0)
-                    }
-                } else {
-                    val err = svc.startTunnel()
-                    if (err.isNotEmpty()) {
-                        _errorMessage.value = err
-                    } else {
+        scope.launch(Dispatchers.IO) {
+            tunnelActionMutex.withLock {
+                runCatching {
+                    if (_tunnelState.value.running || svc.isRunning) {
+                        stateSync.clearPendingReload()
+                        svc.stopTunnel()
                         _errorMessage.value = null
-                        refreshStaticState(svc)
-                        pollRuntime(svc)
+                        _tunnelState.update {
+                            it.copy(running = false, upSpeedBps = 0, downSpeedBps = 0, activeConnections = 0)
+                        }
+                        stateSync.scheduleRuntimeSync(needsReload = false, rebuildTun = false)
+                    } else {
+                        val err = svc.startTunnel()
+                        if (err.isNotEmpty()) {
+                            _errorMessage.value = err
+                        } else {
+                            _errorMessage.value = null
+                            _tunnelState.update { it.copy(running = true) }
+                            stateSync.refreshConfigState(svc)
+                            stateSync.scheduleRuntimeSync(needsReload = false, rebuildTun = false)
+                            stateSync.pollRuntime(svc)
+                        }
                     }
-                }
-            }.onFailure { _errorMessage.value = it.message ?: "error" }
+                }.onFailure { _errorMessage.value = it.message ?: "error" }
+            }
         }
     }
 
@@ -234,34 +181,64 @@ class ServiceCoreRuntimeRepository(
     override fun refreshRuleProvider(name: String) = proxyActions.refreshRuleProvider(name)
     override fun refreshAllRuleProviders() = proxyActions.refreshAllRuleProviders()
 
-    private fun mutateConfig(action: (IEpeiusService) -> String) {
+    private fun mutateConfig(
+        needsReload: Boolean = true,
+        rebuildTun: Boolean = false,
+        optimistic: () -> Unit = {},
+        action: (IEpeiusService) -> String
+    ) {
         val svc = client.service.value ?: return
+        val ver = stateSync.bumpVersion()
+        optimistic()
         scope.launch(configDispatcher) {
-            val err = runCatching { action(svc) }.getOrDefault("error")
+            val err = runCatching { action(svc) }.getOrElse { it.message ?: "error" }
             _errorMessage.value = err.ifEmpty { null }
-            refreshStaticState(svc)
+            if (err.isNotEmpty()) {
+                stateSync.refreshConfigState(svc)
+            } else {
+                if (stateSync.isCurrentVersion(ver)) {
+                    stateSync.refreshConfigState(svc, ver)
+                }
+                stateSync.scheduleRuntimeSync(needsReload = needsReload, rebuildTun = rebuildTun)
+            }
         }
     }
 
-    override fun upsertProxyProvider(oldName: String?, provider: ProxyProviderUi) = mutateConfig {
-        it.upsertProxyProviderJson(oldName.orEmpty(), RuntimeJsonCodec.providerToJson(provider).toString())
-    }
-    override fun deleteProxyProvider(name: String) = mutateConfig { it.deleteProxyProvider(name) }
-    override fun upsertCustomProxy(oldName: String?, proxy: ProxyNodeConfig) = mutateConfig {
-        it.upsertProxyJson(oldName.orEmpty(), RuntimeJsonCodec.proxyToJson(proxy).toString())
-    }
-    override fun deleteCustomProxy(name: String) = mutateConfig { it.deleteProxy(name) }
-    override fun upsertProxyGroup(oldName: String?, group: ProxyGroupConfig) = mutateConfig {
-        it.upsertProxyGroupJson(oldName.orEmpty(), RuntimeJsonCodec.proxyGroupToJson(group).toString())
-    }
-    override fun deleteProxyGroup(name: String) = mutateConfig { it.deleteProxyGroup(name) }
-    override fun saveRules(rules: List<String>) = mutateConfig {
+    override fun upsertProxyProvider(oldName: String?, provider: ProxyProviderUi) = mutateConfig(
+        optimistic = { _proxyProviders.update { upsertByName(it, oldName, provider) { p -> p.name } } }
+    ) { it.upsertProxyProviderJson(oldName.orEmpty(), RuntimeJsonCodec.providerToJson(provider).toString()) }
+
+    override fun deleteProxyProvider(name: String) = mutateConfig(
+        optimistic = { _proxyProviders.update { deleteByName(it, name) { p -> p.name } } }
+    ) { it.deleteProxyProvider(name) }
+
+    override fun upsertCustomProxy(oldName: String?, proxy: ProxyNodeConfig) = mutateConfig(
+        optimistic = { _customProxies.update { upsertByName(it, oldName, proxy) { p -> p.name } } }
+    ) { it.upsertProxyJson(oldName.orEmpty(), RuntimeJsonCodec.proxyToJson(proxy).toString()) }
+
+    override fun deleteCustomProxy(name: String) = mutateConfig(
+        optimistic = { _customProxies.update { deleteByName(it, name) { p -> p.name } } }
+    ) { it.deleteProxy(name) }
+
+    override fun upsertProxyGroup(oldName: String?, group: ProxyGroupConfig) = mutateConfig(
+        optimistic = { _proxyGroupConfigs.update { upsertByName(it, oldName, group) { g -> g.name } } }
+    ) { it.upsertProxyGroupJson(oldName.orEmpty(), RuntimeJsonCodec.proxyGroupToJson(group).toString()) }
+
+    override fun deleteProxyGroup(name: String) = mutateConfig(
+        optimistic = { _proxyGroupConfigs.update { deleteByName(it, name) { g -> g.name } } }
+    ) { it.deleteProxyGroup(name) }
+
+    override fun saveRules(rules: List<String>) = mutateConfig(needsReload = true) {
         it.saveRulesJson(RuntimeJsonCodec.rulesToJsonArray(rules).toString())
     }
-    override fun upsertRuleProvider(oldName: String?, provider: RuleProviderUi) = mutateConfig {
-        it.upsertRuleProviderJson(oldName.orEmpty(), RuntimeJsonCodec.ruleProviderToJson(provider).toString())
-    }
-    override fun deleteRuleProvider(name: String) = mutateConfig { it.deleteRuleProvider(name) }
+
+    override fun upsertRuleProvider(oldName: String?, provider: RuleProviderUi) = mutateConfig(
+        optimistic = { _ruleProviders.update { upsertByName(it, oldName, provider) { p -> p.name } } }
+    ) { it.upsertRuleProviderJson(oldName.orEmpty(), RuntimeJsonCodec.ruleProviderToJson(provider).toString()) }
+
+    override fun deleteRuleProvider(name: String) = mutateConfig(
+        optimistic = { _ruleProviders.update { deleteByName(it, name) { p -> p.name } } }
+    ) { it.deleteRuleProvider(name) }
 
     override fun closeConnection(id: String) {
         val svc = client.service.value ?: return
@@ -275,54 +252,37 @@ class ServiceCoreRuntimeRepository(
         val svc = client.service.value ?: return
         scope.launch(Dispatchers.IO) {
             runCatching { svc.closeAllConnections() }
-            lastConnectionsJson = "[]"
-            _connections.value = emptyList()
+            stateSync.resetConnectionsCache()
         }
     }
 
     override fun clearLogs() {
         val svc = client.service.value ?: return
-        scope.launch(Dispatchers.IO) {
-            logMutex.withLock {
-                runCatching { svc.clearLogs() }
-                lastLogId = 0L
-                lastLogEpoch = -1L
-                _logs.value = emptyList()
-            }
-        }
+        scope.launch { stateSync.clearLogs(svc) }
     }
 
     override fun setActivityScreenActive(active: Boolean) {
-        activityActive = active
-        if (active) {
-            val svc = client.service.value ?: return
-            scope.launch { pollActivityData(svc) }
+        stateSync.setActivityActive(active)
+        if (active) { val svc = client.service.value ?: return; scope.launch { stateSync.pollActivityData(svc) } }
+    }
+
+    private fun persistReorder(kind: String, names: List<String>, optimistic: () -> Unit) =
+        mutateConfig(needsReload = false, optimistic = optimistic) {
+            it.reorderEntities(kind, JSONArray(names).toString())
         }
-    }
 
-    private fun persistReorder(kind: String, names: List<String>) = mutateConfig {
-        it.reorderEntities(kind, JSONArray(names).toString())
-    }
-
-    override fun reorderProxyProviders(names: List<String>) {
+    override fun reorderProxyProviders(names: List<String>) = persistReorder("proxy-providers", names) {
         _proxyProviders.update { reorderByNames(it, names) { p -> p.name } }
-        persistReorder("proxy-providers", names)
     }
-
-    override fun reorderProxyGroups(names: List<String>) {
+    override fun reorderProxyGroups(names: List<String>) = persistReorder("proxy-groups", names) {
         _proxyGroupConfigs.update { reorderByNames(it, names) { g -> g.name } }
         _proxyGroups.update { reorderByNames(it, names) { g -> g.name } }
-        persistReorder("proxy-groups", names)
     }
-
-    override fun reorderCustomProxies(names: List<String>) {
+    override fun reorderCustomProxies(names: List<String>) = persistReorder("proxies", names) {
         _customProxies.update { reorderByNames(it, names) { p -> p.name } }
-        persistReorder("proxies", names)
     }
-
-    override fun reorderRuleProviders(names: List<String>) {
+    override fun reorderRuleProviders(names: List<String>) = persistReorder("rule-providers", names) {
         _ruleProviders.update { reorderByNames(it, names) { p -> p.name } }
-        persistReorder("rule-providers", names)
     }
 
     override fun updateSettings(transform: (MihomoSettingsState) -> MihomoSettingsState) {
@@ -340,6 +300,7 @@ class ServiceCoreRuntimeRepository(
 
         val rebuildTun = next.tun != prev.tun || next.general.ipv6 != prev.general.ipv6
         val svc = client.service.value ?: return
+        stateSync.bumpVersion()
         scope.launch(configDispatcher) {
             val payload = ConfigJsonCodec.settingsToJson(next).toString()
             val err = runCatching { svc.patchSettingsJson(payload, rebuildTun) }
@@ -347,21 +308,26 @@ class ServiceCoreRuntimeRepository(
             if (err.isNotEmpty()) {
                 _errorMessage.value = err
                 val before = _settings.value
-                refreshStaticState(svc)
+                stateSync.refreshConfigState(svc)
                 if (_settings.value == before) {
                     _settings.value = prev
                 }
             } else {
                 _errorMessage.value = null
+                stateSync.scheduleRuntimeSync(needsReload = true, rebuildTun = rebuildTun)
             }
         }
     }
 
     private suspend fun runImport(action: (IEpeiusService) -> String): String = withContext(configDispatcher) {
         val svc = client.service.value ?: return@withContext "service disconnected"
+        val ver = stateSync.bumpVersion()
         val err = runCatching { action(svc) }.getOrElse { it.message ?: "error" }
         _errorMessage.value = err.ifEmpty { null }
-        if (err.isEmpty()) refreshStaticState(svc)
+        if (err.isEmpty()) {
+            stateSync.refreshConfigState(svc, ver)
+            stateSync.scheduleRuntimeSync(needsReload = true, rebuildTun = true)
+        }
         err
     }
 
@@ -383,6 +349,7 @@ class ServiceCoreRuntimeRepository(
     }
 
     override fun release() {
+        stateSync.close()
         client.unbind()
     }
 }

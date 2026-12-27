@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -14,8 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,6 +82,20 @@ fun ProxyGroupEditorScreen(
                     }
                 },
                 actions = {
+                    if (original != null) {
+                        IconButton(
+                            onClick = {
+                                viewModel.deleteProxyGroup(original.name)
+                                onBack()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                     IconButton(
                         enabled = canSave,
                         onClick = {
@@ -182,27 +193,6 @@ fun ProxyGroupEditorScreen(
                     "lazy" -> SwitchSegmentedItem(index, count, "惰性测速", draft.lazy) { draft = draft.copy(lazy = it) }
                     "expected-status" -> NavSegmentedItem(index, count, "期望状态码", draft.expectedStatus.ifEmpty { "*" }) { activeText = "expected-status" }
                     else -> NavSegmentedItem(index, count, "最大失败次数", if (draft.maxFailedTimes > 0) draft.maxFailedTimes.toString() else "默认") { activeText = "max-failed-times" }
-                }
-            }
-
-            if (original != null) {
-                item {
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Button(
-                        onClick = {
-                            viewModel.deleteProxyGroup(original.name)
-                            onBack()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null)
-                        Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                        Text("删除")
-                    }
                 }
             }
 

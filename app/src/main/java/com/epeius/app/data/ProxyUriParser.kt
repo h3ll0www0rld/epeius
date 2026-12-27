@@ -102,11 +102,24 @@ object ProxyUriParser {
             "trojan", "hysteria2" -> true
             else -> security.equals("tls", true) || security.equals("reality", true)
         }
+        val tfo = p["tfo"].equals("true", true) || p["tfo"] == "1"
+        val packetEncoding = if (type == "vless") {
+            when (p["packetEncoding"]?.lowercase()) {
+                "xudp" -> "xudp"
+                "packetaddr", "packet" -> "packetaddr"
+                else -> ""
+            }
+        } else ""
+        val supportMlkem = p["support-x25519mlkem768"].equals("true", true) ||
+            p["support-x25519mlkem768"] == "1"
+        val isVlessXhttp = type == "vless" && network == "xhttp"
+        val xhttpExtra = if (isVlessXhttp) parseXhttpExtra(p["extra"]) else ParsedXhttpExtra()
         return ProxyNodeConfig(
             name = u.fragment.ifBlank { u.host },
             type = type,
             server = u.host,
             port = port,
+            tfo = tfo,
             uuid = if (type == "vless") decodedUser else "",
             password = if (type != "vless") decodedUser else "",
             tls = tls,
@@ -114,15 +127,23 @@ object ProxyUriParser {
             skipCertVerify = insecure,
             network = network,
             flow = flow,
+            packetEncoding = packetEncoding,
             clientFingerprint = p["fp"].orEmpty(),
             alpn = parseAlpn(p["alpn"]),
             realityPublicKey = p["pbk"].orEmpty(),
             realityShortId = p["sid"].orEmpty(),
+            realitySupportX25519Mlkem768 = supportMlkem,
             wsPath = if (network == "ws") path else "",
             wsHost = if (network == "ws") host else "",
             grpcServiceName = if (network == "grpc") p["serviceName"].orEmpty() else "",
             h2Path = if (network == "h2") path else "",
             h2Host = if (network == "h2") host else "",
+            xhttpPath = if (isVlessXhttp) path else "",
+            xhttpHost = if (isVlessXhttp) host else "",
+            xhttpMode = if (isVlessXhttp) p["mode"].orEmpty() else "",
+            xhttpNoGrpcHeader = xhttpExtra.noGrpcHeader,
+            xhttpPaddingBytes = xhttpExtra.paddingBytes,
+            xhttpReuseSettings = xhttpExtra.reuseSettings,
             obfs = if (type == "hysteria2") p["obfs"].orEmpty() else "",
             obfsPassword = if (type == "hysteria2") p["obfs-password"].orEmpty() else ""
         )
@@ -176,73 +197,6 @@ object ProxyUriParser {
             h2Path = if (net == "h2") path else "",
             h2Host = if (net == "h2") host else ""
         )
-    }
-
-    private fun parseFlatJsonObject(src: String): Map<String, String>? {
-        val s = src.trim()
-        if (!s.startsWith('{') || !s.endsWith('}')) return null
-        val out = linkedMapOf<String, String>()
-        var i = 1
-        fun skipWs() { while (i < s.length && s[i].isWhitespace()) i++ }
-        fun readStr(): String? {
-            if (i >= s.length || s[i] != '"') return null
-            i++
-            val sb = StringBuilder()
-            while (i < s.length) {
-                val c = s[i++]
-                if (c == '"') return sb.toString()
-                if (c == '\\' && i < s.length) {
-                    when (val esc = s[i++]) {
-                        '"', '\\', '/' -> sb.append(esc)
-                        'n' -> sb.append('\n')
-                        'r' -> sb.append('\r')
-                        't' -> sb.append('\t')
-                        'u' -> {
-                            val code = if (i + 4 <= s.length) s.substring(i, i + 4).toIntOrNull(16) else null
-                            if (code != null) {
-                                sb.append(code.toChar())
-                                i += 4
-                            } else {
-                                sb.append("\\u")
-                            }
-                        }
-                        else -> sb.append(esc)
-                    }
-                } else {
-                    sb.append(c)
-                }
-            }
-            return null
-        }
-        while (i < s.length) {
-            skipWs()
-            if (i >= s.length || s[i] == '}') break
-            val key = readStr() ?: return null
-            skipWs()
-            if (i >= s.length || s[i] != ':') return null
-            i++
-            skipWs()
-            val value = if (i < s.length && s[i] == '"') {
-                readStr() ?: return null
-            } else {
-                val start = i
-                var depth = 0
-                while (i < s.length) {
-                    val c = s[i]
-                    if (c == '{' || c == '[') depth++
-                    else if (c == '}' || c == ']') {
-                        if (depth == 0) break
-                        depth--
-                    } else if (c == ',' && depth == 0) break
-                    i++
-                }
-                s.substring(start, i).trim().takeIf { it != "null" }.orEmpty()
-            }
-            out[key] = value
-            skipWs()
-            if (i < s.length && s[i] == ',') i++
-        }
-        return out
     }
 
     private fun parseShadowsocks(text: String): ProxyNodeConfig? {

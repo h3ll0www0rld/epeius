@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -14,8 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +34,7 @@ import com.epeius.app.data.model.RuleProviderUi
 import com.epeius.app.ui.EpeiusViewModel
 import com.epeius.app.ui.components.NavSegmentedItem
 import com.epeius.app.ui.components.SingleChoiceDialog
+import com.epeius.app.ui.components.SingleEntityPickerSheet
 import com.epeius.app.ui.components.TextValueDialog
 import com.epeius.app.ui.components.segmentedSection
 
@@ -48,6 +46,8 @@ fun RuleProviderEditorScreen(
     onBack: () -> Unit
 ) {
     val providers by viewModel.ruleProviders.collectAsStateWithLifecycle()
+    val groupConfigs by viewModel.proxyGroupConfigs.collectAsStateWithLifecycle()
+    val customProxies by viewModel.customProxies.collectAsStateWithLifecycle()
     val original = remember(existingName) {
         providers.firstOrNull { it.name == existingName }
     }
@@ -57,6 +57,7 @@ fun RuleProviderEditorScreen(
 
     var activeText by remember { mutableStateOf<String?>(null) }
     var activeChoice by remember { mutableStateOf<String?>(null) }
+    var activeSpecial by remember { mutableStateOf<String?>(null) }
 
     val canSave = draft.name.isNotBlank() &&
         if (draft.vehicleType == "http") draft.url.isNotBlank() else draft.path.isNotBlank()
@@ -76,6 +77,20 @@ fun RuleProviderEditorScreen(
                     }
                 },
                 actions = {
+                    if (original != null) {
+                        IconButton(
+                            onClick = {
+                                viewModel.deleteRuleProvider(original.name)
+                                onBack()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                     IconButton(
                         enabled = canSave,
                         onClick = {
@@ -114,6 +129,7 @@ fun RuleProviderEditorScreen(
                     add("url")
                     add("path")
                     add("interval")
+                    add("proxy")
                 } else {
                     add("path")
                 }
@@ -138,29 +154,11 @@ fun RuleProviderEditorScreen(
                     "path" -> NavSegmentedItem(index, count, "文件路径", draft.path.ifEmpty { "--" }) {
                         activeText = "path"
                     }
-                    else -> NavSegmentedItem(index, count, "更新间隔", "${draft.interval} s") {
+                    "interval" -> NavSegmentedItem(index, count, "更新间隔", "${draft.interval} s") {
                         activeText = "interval"
                     }
-                }
-            }
-
-            if (original != null) {
-                item {
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Button(
-                        onClick = {
-                            viewModel.deleteRuleProvider(original.name)
-                            onBack()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null)
-                        Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                        Text("删除")
+                    else -> NavSegmentedItem(index, count, "下载代理", draft.proxy.ifEmpty { "默认" }) {
+                        activeSpecial = "proxy"
                     }
                 }
             }
@@ -210,5 +208,19 @@ fun RuleProviderEditorScreen(
             v.toIntOrNull()?.takeIf { it >= 0 }?.let { draft = draft.copy(interval = it) }
             activeText = null
         }
+    }
+
+    if (activeSpecial == "proxy") {
+        val candidates = remember(groupConfigs, customProxies) {
+            (listOf("DIRECT") + groupConfigs.map { it.name } + customProxies.map { it.name }).distinct()
+        }
+        SingleEntityPickerSheet(
+            title = "下载代理",
+            candidates = candidates,
+            selected = draft.proxy,
+            emptyLabel = "默认",
+            onDismiss = { activeSpecial = null },
+            onSelect = { draft = draft.copy(proxy = it) }
+        )
     }
 }

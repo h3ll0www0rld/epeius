@@ -121,6 +121,7 @@ func ReadRuleProvidersFromConfig(configPath string) []RuleProviderConfigItem {
 			VehicleType: strings.ToLower(nodeStr(val, "type", "http")),
 			URL:         nodeStr(val, "url", ""),
 			Path:        nodeStr(val, "path", ""),
+			Proxy:       nodeStr(val, "proxy", ""),
 			Interval:    nodeInt(val, "interval", 86400),
 		})
 	}

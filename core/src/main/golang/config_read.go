@@ -199,6 +199,7 @@ func ReadConfigModel(configPath string) (*ConfigModelJson, error) {
 				VehicleType:         strings.ToLower(nodeStr(val, "type", "http")),
 				URL:                 nodeStr(val, "url", ""),
 				Path:                nodeStr(val, "path", ""),
+				Proxy:               nodeStr(val, "proxy", ""),
 				Interval:            nodeInt(val, "interval", 3600),
 				HealthCheckEnable:   false,
 				HealthCheckURL:      "https://www.gstatic.com/generate_204",

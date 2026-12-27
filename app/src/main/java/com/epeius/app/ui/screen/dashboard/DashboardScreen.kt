@@ -7,7 +7,7 @@ import android.net.VpnService
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -139,8 +139,7 @@ fun DashboardScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
         ) {
             item(key = "status_card", contentType = "status_card") {
                 TunnelStatusCard(tunnel = tunnel, onToggleClick = onToggleClick)
@@ -150,16 +149,21 @@ fun DashboardScreen(
                 ConnectedModeSelector(
                     options = ProxyMode.entries.map { it.label },
                     selectedIndex = ProxyMode.entries.indexOf(tunnel.mode),
-                    onSelect = { viewModel.setMode(ProxyMode.entries[it]) }
+                    onSelect = { viewModel.setMode(ProxyMode.entries[it]) },
+                    modifier = Modifier.padding(top = 12.dp)
                 )
             }
 
             item(key = "traffic_card", contentType = "traffic_card") {
-                TrafficChartCard(tunnel = tunnel)
+                Box(modifier = Modifier.padding(top = 12.dp)) {
+                    TrafficChartCard(tunnel = tunnel)
+                }
             }
 
             item(key = "metrics_row", contentType = "metrics_row") {
-                DashboardMetricsRow(tunnel = tunnel, onOpenActivity = onOpenActivity)
+                Box(modifier = Modifier.padding(top = 12.dp)) {
+                    DashboardMetricsRow(tunnel = tunnel, onOpenActivity = onOpenActivity)
+                }
             }
 
             if (overviewGroups.isNotEmpty()) {

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -16,8 +15,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -101,6 +98,20 @@ fun ProxyNodeEditorScreen(
                     }) {
                         Icon(Icons.Rounded.ContentPaste, contentDescription = null)
                     }
+                    if (original != null) {
+                        IconButton(
+                            onClick = {
+                                viewModel.deleteCustomProxy(original.name)
+                                onBack()
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
                     IconButton(
                         enabled = canSave,
                         onClick = {
@@ -121,19 +132,21 @@ fun ProxyNodeEditorScreen(
                 .imePadding(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
         ) {
-            segmentedSection(keyPrefix = "base", title = "基础", count = 5) { index, count ->
+            segmentedSection(keyPrefix = "base", title = "基础", count = 6) { index, count ->
                 when (index) {
                     0 -> NavSegmentedItem(index, count, "名称", draft.name.ifEmpty { "--" }) { activeText = "name" }
                     1 -> NavSegmentedItem(index, count, "协议", draft.type) { activeChoice = "type" }
                     2 -> NavSegmentedItem(index, count, "服务器", draft.server.ifEmpty { "--" }) { activeText = "server" }
                     3 -> NavSegmentedItem(index, count, "端口", draft.port.toString()) { activeText = "port" }
-                    else -> SwitchSegmentedItem(index, count, "UDP", draft.udp) { draft = draft.copy(udp = it) }
+                    4 -> SwitchSegmentedItem(index, count, "UDP", draft.udp) { draft = draft.copy(udp = it) }
+                    else -> SwitchSegmentedItem(index, count, "TCP Fast Open", draft.tfo) { draft = draft.copy(tfo = it) }
                 }
             }
 
             val authItems = buildList {
                 when (draft.type) {
-                    "vless", "vmess" -> add("uuid")
+                    "vless" -> { add("uuid"); add("packetEncoding") }
+                    "vmess" -> add("uuid")
                     "tuic" -> { add("uuid"); add("password") }
                     "ss" -> { add("cipher"); add("password") }
                     "wireguard" -> { add("privateKey"); add("publicKey") }
@@ -145,6 +158,7 @@ fun ProxyNodeEditorScreen(
             segmentedSection(keyPrefix = "auth_${draft.type}", title = "认证", count = authItems.size) { index, count ->
                 when (val field = authItems[index]) {
                     "uuid" -> NavSegmentedItem(index, count, "UUID", draft.uuid.ifEmpty { "--" }) { activeText = field }
+                    "packetEncoding" -> NavSegmentedItem(index, count, "数据包编码", draft.packetEncoding.ifEmpty { "默认" }) { activeChoice = "packetEncoding" }
                     "password" -> NavSegmentedItem(index, count, "密码", if (draft.password.isEmpty()) "--" else "••••••") { activeText = field }
                     "cipher" -> NavSegmentedItem(index, count, "加密方式", draft.cipher) { activeChoice = "cipher" }
                     "username" -> NavSegmentedItem(index, count, "用户名", draft.username.ifEmpty { "--" }) { activeText = field }
@@ -175,6 +189,7 @@ fun ProxyNodeEditorScreen(
                         add("sni"); add("skipCertVerify"); add("alpn"); add("clientFingerprint")
                         if (draft.type in setOf("vless", "vmess")) {
                             add("realityPublicKey"); add("realityShortId")
+                            if (draft.realityPublicKey.isNotBlank()) add("realitySupportX25519Mlkem768")
                         }
                     }
                 }
@@ -188,7 +203,10 @@ fun ProxyNodeEditorScreen(
                         "alpn" -> NavSegmentedItem(index, count, "ALPN", if (draft.alpn.isEmpty()) "--" else draft.alpn.joinToString(", ")) { activeSpecial = "alpn" }
                         "clientFingerprint" -> NavSegmentedItem(index, count, "客户端指纹", draft.clientFingerprint.ifEmpty { "默认" }) { activeChoice = "clientFingerprint" }
                         "realityPublicKey" -> NavSegmentedItem(index, count, "Reality 公钥", draft.realityPublicKey.ifEmpty { "--" }) { activeText = "realityPublicKey" }
-                        else -> NavSegmentedItem(index, count, "Reality Short ID", draft.realityShortId.ifEmpty { "--" }) { activeText = "realityShortId" }
+                        "realityShortId" -> NavSegmentedItem(index, count, "Reality Short ID", draft.realityShortId.ifEmpty { "--" }) { activeText = "realityShortId" }
+                        else -> SwitchSegmentedItem(index, count, "支持 X25519MLKEM768", draft.realitySupportX25519Mlkem768) {
+                            draft = draft.copy(realitySupportX25519Mlkem768 = it)
+                        }
                     }
                 }
             }
@@ -200,11 +218,19 @@ fun ProxyNodeEditorScreen(
                         "ws" -> { add("wsPath"); add("wsHost") }
                         "grpc" -> add("grpcServiceName")
                         "h2" -> { add("h2Path"); add("h2Host") }
+                        "xhttp" -> if (draft.type == "vless") {
+                            add("xhttpPath"); add("xhttpHost"); add("xhttpMode")
+                            add("xhttpNoGrpcHeader"); add("xhttpPaddingBytes")
+                            add("xhttpMaxConcurrency"); add("xhttpMaxConnections")
+                            add("xhttpCMaxReuseTimes"); add("xhttpHMaxRequestTimes")
+                            add("xhttpHMaxReusableSecs"); add("xhttpHKeepAlivePeriod")
+                        }
                     }
                     if (draft.type == "vless") add("flow")
                 }
             }
             if (transportKeys.isNotEmpty()) {
+                val rs = draft.xhttpReuseSettings
                 segmentedSection(keyPrefix = "tr_${draft.type}_${draft.network}_${transportKeys.size}", title = "传输", count = transportKeys.size) { index, count ->
                     when (transportKeys[index]) {
                         "network" -> NavSegmentedItem(index, count, "传输协议", draft.network) { activeChoice = "network" }
@@ -213,6 +239,19 @@ fun ProxyNodeEditorScreen(
                         "grpcServiceName" -> NavSegmentedItem(index, count, "gRPC 服务名", draft.grpcServiceName.ifEmpty { "--" }) { activeText = "grpcServiceName" }
                         "h2Path" -> NavSegmentedItem(index, count, "H2 路径", draft.h2Path.ifEmpty { "--" }) { activeText = "h2Path" }
                         "h2Host" -> NavSegmentedItem(index, count, "H2 Host", draft.h2Host.ifEmpty { "--" }) { activeText = "h2Host" }
+                        "xhttpPath" -> NavSegmentedItem(index, count, "XHTTP 路径", draft.xhttpPath.ifEmpty { "--" }) { activeText = "xhttpPath" }
+                        "xhttpHost" -> NavSegmentedItem(index, count, "XHTTP Host", draft.xhttpHost.ifEmpty { "--" }) { activeText = "xhttpHost" }
+                        "xhttpMode" -> NavSegmentedItem(index, count, "XHTTP 模式", draft.xhttpMode.ifEmpty { "默认" }) { activeChoice = "xhttpMode" }
+                        "xhttpNoGrpcHeader" -> SwitchSegmentedItem(index, count, "禁用 gRPC 请求头", draft.xhttpNoGrpcHeader) {
+                            draft = draft.copy(xhttpNoGrpcHeader = it)
+                        }
+                        "xhttpPaddingBytes" -> NavSegmentedItem(index, count, "填充字节", draft.xhttpPaddingBytes.ifEmpty { "--" }) { activeText = "xhttpPaddingBytes" }
+                        "xhttpMaxConcurrency" -> NavSegmentedItem(index, count, "最大并发", rs.maxConcurrency.ifEmpty { "--" }) { activeText = "xhttpMaxConcurrency" }
+                        "xhttpMaxConnections" -> NavSegmentedItem(index, count, "最大连接数", rs.maxConnections.ifEmpty { "--" }) { activeText = "xhttpMaxConnections" }
+                        "xhttpCMaxReuseTimes" -> NavSegmentedItem(index, count, "连接最大复用次数", rs.cMaxReuseTimes.ifEmpty { "--" }) { activeText = "xhttpCMaxReuseTimes" }
+                        "xhttpHMaxRequestTimes" -> NavSegmentedItem(index, count, "单连接最大请求数", rs.hMaxRequestTimes.ifEmpty { "--" }) { activeText = "xhttpHMaxRequestTimes" }
+                        "xhttpHMaxReusableSecs" -> NavSegmentedItem(index, count, "单连接最大复用时长", rs.hMaxReusableSecs.ifEmpty { "--" }) { activeText = "xhttpHMaxReusableSecs" }
+                        "xhttpHKeepAlivePeriod" -> NavSegmentedItem(index, count, "保活周期", if (rs.hKeepAlivePeriod > 0) "${rs.hKeepAlivePeriod} s" else "默认") { activeText = "xhttpHKeepAlivePeriod" }
                         else -> NavSegmentedItem(index, count, "Flow", draft.flow.ifEmpty { "无" }) { activeChoice = "flow" }
                     }
                 }
@@ -227,27 +266,6 @@ fun ProxyNodeEditorScreen(
                     when (obfsKeys[index]) {
                         "obfs" -> NavSegmentedItem(index, count, "混淆类型", draft.obfs.ifEmpty { "无" }) { activeChoice = "obfs" }
                         else -> NavSegmentedItem(index, count, "混淆密码", if (draft.obfsPassword.isEmpty()) "--" else "••••••") { activeText = "obfsPassword" }
-                    }
-                }
-            }
-
-            if (original != null) {
-                item(key = "delete_btn") {
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Button(
-                        onClick = {
-                            viewModel.deleteCustomProxy(original.name)
-                            onBack()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null)
-                        Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                        Text("删除")
                     }
                 }
             }

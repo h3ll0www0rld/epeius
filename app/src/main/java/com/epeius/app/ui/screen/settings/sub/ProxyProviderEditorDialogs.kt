@@ -147,6 +147,19 @@ internal fun ProxyProviderEditorDialogs(
     }
 
     when (activeSpecial) {
+        "proxy" -> {
+            val candidates = remember(groupConfigs, customProxies) {
+                (listOf("DIRECT") + groupConfigs.map { it.name } + customProxies.map { it.name }).distinct()
+            }
+            SingleEntityPickerSheet(
+                title = "下载代理",
+                candidates = candidates,
+                selected = draft.proxy,
+                emptyLabel = "默认",
+                onDismiss = onDismissSpecial,
+                onSelect = { onDraftChange(draft.copy(proxy = it)) }
+            )
+        }
         "dialerProxy" -> {
             val candidates = remember(customProxies, groupConfigs) {
                 (customProxies.map { it.name } + groupConfigs.map { it.name }).distinct()

@@ -67,9 +67,11 @@ func UpsertRuleProvider(configPath string, oldName string, providerJson string) 
 			interval = 86400
 		}
 		mapSetInt(entry, "interval", interval)
+		setOptStr(entry, "proxy", strings.TrimSpace(p.Proxy))
 	} else {
 		mapDelete(entry, "url")
 		mapDelete(entry, "interval")
+		mapDelete(entry, "proxy")
 	}
 	path := strings.TrimSpace(p.Path)
 	if path != "" {

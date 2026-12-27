@@ -79,10 +79,14 @@ object ConfigValidator {
         }
 
         val validDialerTargets = proxyNames + groupNames
+        val validDownloadProxies = setOf("DIRECT") + proxyNames + groupNames
         proxyProviders.forEach { pp ->
             val dp = pp.override.dialerProxy
             if (dp.isNotBlank() && dp !in validDialerTargets) {
                 issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, pp.name, "代理集合「${pp.name}」前置代理引用了不存在的节点/策略「$dp」"))
+            }
+            if (pp.vehicleType == "http" && pp.proxy.isNotBlank() && pp.proxy !in validDownloadProxies) {
+                issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, pp.name, "代理集合「${pp.name}」下载代理引用了不存在的节点/策略「${pp.proxy}」"))
             }
         }
 
@@ -149,6 +153,9 @@ object ConfigValidator {
             }
             if (rp.vehicleType == "file" && rp.path.isBlank()) {
                 issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_RULE_PROVIDERS, rp.name, "规则集合「${rp.name}」缺少文件路径"))
+            }
+            if (rp.vehicleType == "http" && rp.proxy.isNotBlank() && rp.proxy !in validDownloadProxies) {
+                issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_RULE_PROVIDERS, rp.name, "规则集合「${rp.name}」下载代理引用了不存在的节点/策略「${rp.proxy}」"))
             }
         }
 

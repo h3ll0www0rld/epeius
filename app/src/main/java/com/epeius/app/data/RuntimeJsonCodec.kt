@@ -12,6 +12,7 @@ import com.epeius.app.data.model.ProxyProviderOverride
 import com.epeius.app.data.model.ProxyProviderUi
 import com.epeius.app.data.model.RuleProviderUi
 import com.epeius.app.data.model.RuleUi
+import com.epeius.app.data.model.XhttpReuseSettings
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -29,6 +30,7 @@ internal object RuntimeJsonCodec {
         put("server", p.server)
         put("port", p.port)
         put("udp", p.udp)
+        put("tfo", p.tfo)
         put("uuid", p.uuid)
         put("password", p.password)
         put("cipher", p.cipher)
@@ -37,6 +39,7 @@ internal object RuntimeJsonCodec {
         put("skipCertVerify", p.skipCertVerify)
         put("network", p.network)
         put("flow", p.flow)
+        put("packetEncoding", p.packetEncoding)
         put("username", p.username)
         put("privateKey", p.privateKey)
         put("publicKey", p.publicKey)
@@ -44,22 +47,49 @@ internal object RuntimeJsonCodec {
         put("alpn", JSONArray(p.alpn))
         put("realityPublicKey", p.realityPublicKey)
         put("realityShortId", p.realityShortId)
+        put("realitySupportX25519Mlkem768", p.realitySupportX25519Mlkem768)
         put("wsPath", p.wsPath)
         put("wsHost", p.wsHost)
         put("grpcServiceName", p.grpcServiceName)
         put("h2Path", p.h2Path)
         put("h2Host", p.h2Host)
+        put("xhttpPath", p.xhttpPath)
+        put("xhttpHost", p.xhttpHost)
+        put("xhttpMode", p.xhttpMode)
+        put("xhttpNoGrpcHeader", p.xhttpNoGrpcHeader)
+        put("xhttpPaddingBytes", p.xhttpPaddingBytes)
+        put("xhttpReuseSettings", xhttpReuseToJson(p.xhttpReuseSettings))
         put("obfs", p.obfs)
         put("obfsPassword", p.obfsPassword)
         put("plugin", p.plugin)
         put("pluginOpts", JSONObject(p.pluginOpts))
     }
 
+    private fun xhttpReuseToJson(rs: XhttpReuseSettings): JSONObject = JSONObject().apply {
+        put("maxConcurrency", rs.maxConcurrency)
+        put("maxConnections", rs.maxConnections)
+        put("cMaxReuseTimes", rs.cMaxReuseTimes)
+        put("hMaxRequestTimes", rs.hMaxRequestTimes)
+        put("hMaxReusableSecs", rs.hMaxReusableSecs)
+        put("hKeepAlivePeriod", rs.hKeepAlivePeriod)
+    }
+
+    fun parseXhttpReuseSettings(o: JSONObject?): XhttpReuseSettings =
+        if (o == null) XhttpReuseSettings() else XhttpReuseSettings(
+            maxConcurrency = o.optString("maxConcurrency"),
+            maxConnections = o.optString("maxConnections"),
+            cMaxReuseTimes = o.optString("cMaxReuseTimes"),
+            hMaxRequestTimes = o.optString("hMaxRequestTimes"),
+            hMaxReusableSecs = o.optString("hMaxReusableSecs"),
+            hKeepAlivePeriod = o.optInt("hKeepAlivePeriod", 0)
+        )
+
     fun providerToJson(p: ProxyProviderUi): JSONObject = JSONObject().apply {
         put("name", p.name)
         put("vehicleType", p.vehicleType)
         put("url", p.url)
         put("path", p.path)
+        put("proxy", p.proxy)
         put("interval", p.interval)
         put("healthCheckEnable", p.healthCheckEnable)
         put("healthCheckUrl", p.healthCheckUrl)
@@ -174,27 +204,27 @@ internal object RuntimeJsonCodec {
         }
     }
 
+    fun parseProviderObject(o: JSONObject): ProxyProviderUi = ProxyProviderUi(
+        name = o.optString("name"),
+        vehicleType = o.optString("vehicleType", "http"),
+        url = o.optString("url"),
+        path = o.optString("path"),
+        proxy = o.optString("proxy"),
+        interval = o.optInt("interval", 3600),
+        healthCheckEnable = o.optBoolean("healthCheckEnable", false),
+        healthCheckUrl = o.optString("healthCheckUrl", "https://www.gstatic.com/generate_204"),
+        healthCheckInterval = o.optInt("healthCheckInterval", 300),
+        filter = o.optString("filter"),
+        excludeFilter = o.optString("excludeFilter"),
+        override = parseOverride(o.optJSONObject("override")),
+        nodeCount = o.optInt("nodeCount", 0),
+        updatedAt = o.optString("updatedAt", "--:--"),
+        nodes = parseNodeList(o)
+    )
+
     fun parseProviders(jsonStr: String): List<ProxyProviderUi> {
         val arr = JSONArray(jsonStr)
-        return List(arr.length()) { i ->
-            val o = arr.getJSONObject(i)
-            ProxyProviderUi(
-                name = o.optString("name"),
-                vehicleType = o.optString("vehicleType", "http"),
-                url = o.optString("url"),
-                path = o.optString("path"),
-                interval = o.optInt("interval", 3600),
-                healthCheckEnable = o.optBoolean("healthCheckEnable", true),
-                healthCheckUrl = o.optString("healthCheckUrl", "https://www.gstatic.com/generate_204"),
-                healthCheckInterval = o.optInt("healthCheckInterval", 300),
-                filter = o.optString("filter"),
-                excludeFilter = o.optString("excludeFilter"),
-                override = parseOverride(o.optJSONObject("override")),
-                nodeCount = o.optInt("nodeCount", 0),
-                updatedAt = o.optString("updatedAt", "--:--"),
-                nodes = parseNodeList(o)
-            )
-        }
+        return List(arr.length()) { i -> parseProviderObject(arr.getJSONObject(i)) }
     }
 
     fun ruleProviderToJson(p: RuleProviderUi): JSONObject = JSONObject().apply {
@@ -204,6 +234,7 @@ internal object RuntimeJsonCodec {
         put("vehicleType", p.vehicleType)
         put("url", p.url)
         put("path", p.path)
+        put("proxy", p.proxy)
         put("interval", p.interval)
     }
 
@@ -237,6 +268,7 @@ internal object RuntimeJsonCodec {
                 vehicleType = o.optString("vehicleType", "http"),
                 url = o.optString("url"),
                 path = o.optString("path"),
+                proxy = o.optString("proxy"),
                 interval = o.optInt("interval", 86400),
                 ruleCount = o.optInt("ruleCount", 0),
                 updatedAt = o.optString("updatedAt", "--:--")

@@ -19,9 +19,10 @@ type nodeItem struct {
 type providerItem struct {
 	Name                string     `json:"name"`
 	VehicleType         string     `json:"vehicleType"`
-	URL                 string     `json:"url"`
-	Path                string     `json:"path"`
-	Interval            int        `json:"interval"`
+	URL                 string                    `json:"url"`
+	Path                string                    `json:"path"`
+	Proxy               string                    `json:"proxy"`
+	Interval            int                       `json:"interval"`
 	HealthCheckEnable   bool       `json:"healthCheckEnable"`
 	HealthCheckURL      string     `json:"healthCheckUrl"`
 	HealthCheckInterval int        `json:"healthCheckInterval"`
@@ -49,6 +50,7 @@ type ruleProviderItem struct {
 	VehicleType string `json:"vehicleType"`
 	URL         string `json:"url"`
 	Path        string `json:"path"`
+	Proxy       string `json:"proxy"`
 	Interval    int    `json:"interval"`
 	RuleCount   int    `json:"ruleCount"`
 	UpdatedAt   string `json:"updatedAt"`

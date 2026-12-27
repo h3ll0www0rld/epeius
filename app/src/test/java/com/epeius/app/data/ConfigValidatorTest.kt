@@ -99,4 +99,35 @@ class ConfigValidatorTest {
         )
         assertTrue(invalid.issuesForItem(EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, "SubBad").any { it.message.contains("前置代理") })
     }
+
+    @Test
+    fun validatesProviderDetourProxyTargets() {
+        val report = ConfigValidator.validate(
+            settings = MihomoSettingsState(),
+            customProxies = listOf(ProxyNodeConfig(name = "NodeA", server = "a.example.com", port = 443)),
+            proxyProviders = listOf(
+                ProxyProviderUi(name = "PpDirect", vehicleType = "http", url = "https://example.com/1", proxy = "DIRECT"),
+                ProxyProviderUi(name = "PpGroup", vehicleType = "http", url = "https://example.com/2", proxy = "PROXY"),
+                ProxyProviderUi(name = "PpBad", vehicleType = "http", url = "https://example.com/3", proxy = "Ghost"),
+                ProxyProviderUi(name = "PpFile", vehicleType = "file", path = "./p.yaml", proxy = "Ghost")
+            ),
+            proxyGroups = listOf(ProxyGroupConfig(name = "PROXY", type = "select", proxies = listOf("NodeA"))),
+            rules = emptyList(),
+            ruleProviders = listOf(
+                RuleProviderUi(name = "RpDirect", vehicleType = "http", url = "https://example.com/r1", proxy = "DIRECT"),
+                RuleProviderUi(name = "RpNode", vehicleType = "http", url = "https://example.com/r2", proxy = "NodeA"),
+                RuleProviderUi(name = "RpBad", vehicleType = "http", url = "https://example.com/r3", proxy = "Missing"),
+                RuleProviderUi(name = "RpFile", vehicleType = "file", path = "./r.mrs", proxy = "Missing")
+            )
+        )
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, "PpDirect").isEmpty())
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, "PpGroup").isEmpty())
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, "PpBad").any { it.message.contains("下载代理") })
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, "PpFile").isEmpty())
+
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_RULE_PROVIDERS, "RpDirect").isEmpty())
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_RULE_PROVIDERS, "RpNode").isEmpty())
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_RULE_PROVIDERS, "RpBad").any { it.message.contains("下载代理") })
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_RULE_PROVIDERS, "RpFile").isEmpty())
+    }
 }

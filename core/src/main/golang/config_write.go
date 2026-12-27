@@ -250,6 +250,9 @@ func BuildAndroidOfflineYaml(raw []byte) ([]byte, error) {
 	if tun := mapGet(root, "tun"); tun != nil {
 		mapSetBool(tun, "enable", false)
 	}
+	mapDelete(root, "dns")
+	mapDelete(root, "rules")
+	mapDelete(root, "sub-rules")
 	var buf strings.Builder
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)

@@ -240,12 +240,75 @@ rules:
 		t.Fatalf("expected 0 rule providers after delete, got %d", len(rps4))
 	}
 
-	offline, err := BuildAndroidOfflineYaml([]byte("tun:\n  enable: true\n  stack: mixed\n"))
+	offline, err := BuildAndroidOfflineYaml([]byte(`dns:
+  enable: true
+  nameserver:
+    - https://doh.pub/dns-query
+tun:
+  enable: true
+  stack: mixed
+proxy-providers:
+  MESL:
+    type: http
+    url: "https://sub.example.com/download/MESL?target=ClashMeta"
+proxy-groups:
+  - name: Proxy
+    type: select
+    use: [MESL]
+proxies:
+  - name: DirectNode
+    type: socks5
+    server: 127.0.0.1
+    port: 1080
+rule-providers:
+  ads:
+    type: http
+    behavior: domain
+    url: https://example.com/ads.mrs
+sub-rules:
+  sub1:
+    - MATCH,DIRECT
+rules:
+  - GEOIP,CN,DIRECT
+  - MATCH,Proxy
+`))
 	if err != nil {
 		t.Fatalf("BuildAndroidOfflineYaml failed: %v", err)
 	}
-	if !strings.Contains(string(offline), "enable: false") {
-		t.Fatalf("expected tun.enable: false in:\n%s", string(offline))
+	offlineStr := string(offline)
+	if !strings.Contains(offlineStr, "enable: false") {
+		t.Fatalf("expected tun.enable: false in:\n%s", offlineStr)
+	}
+	for _, stripped := range []string{"dns:", "rules:", "sub-rules:"} {
+		if strings.Contains(offlineStr, stripped) {
+			t.Fatalf("expected %q stripped from offline yaml:\n%s", stripped, offlineStr)
+		}
+	}
+	for _, kept := range []string{"proxy-providers:", "MESL:", "proxy-groups:", "proxies:", "rule-providers:"} {
+		if !strings.Contains(offlineStr, kept) {
+			t.Fatalf("expected %q preserved in offline yaml:\n%s", kept, offlineStr)
+		}
+	}
+
+	minimalCfg := filepath.Join(dir, "minimal_provider.yaml")
+	minimalRaw := `proxy-providers:
+  MESL:
+    type: http
+    url: "https://sub.example.com/download/MESL?target=ClashMeta"
+`
+	if err := os.WriteFile(minimalCfg, []byte(minimalRaw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	minModel, err := ReadConfigModel(minimalCfg)
+	if err != nil {
+		t.Fatalf("ReadConfigModel minimal provider failed: %v", err)
+	}
+	if len(minModel.ProxyProviders) != 1 {
+		t.Fatalf("expected 1 proxy provider, got %d", len(minModel.ProxyProviders))
+	}
+	mp := minModel.ProxyProviders[0]
+	if mp.Name != "MESL" || mp.VehicleType != "http" || mp.Path != "" || mp.HealthCheckEnable || mp.Interval != 3600 {
+		t.Fatalf("unexpected minimal proxy provider: %+v", mp)
 	}
 }
 

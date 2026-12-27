@@ -67,9 +67,7 @@ func collectGroupItems(allProxies map[string]C.Proxy, order []string, icons map[
 }
 
 func (c *coreController) proxyGroupsJson() string {
-	c.mu.Lock()
-	running := c.running
-	c.mu.Unlock()
+	running := c.running.Load()
 
 	var groups []groupItem
 	if running {
@@ -86,9 +84,7 @@ func (c *coreController) proxyGroupsJson() string {
 }
 
 func (c *coreController) selectProxy(groupName, nodeName string) bool {
-	c.mu.Lock()
-	running := c.running
-	c.mu.Unlock()
+	running := c.running.Load()
 
 	if running {
 		p, ok := tunnel.Proxies()[groupName]

@@ -207,6 +207,7 @@ internal fun parseConfigModelJson(jsonStr: String, appearance: AppearanceSetting
             server = o.optString("server"),
             port = o.optInt("port", 443),
             udp = o.optBoolean("udp", true),
+            tfo = o.optBoolean("tfo", false),
             uuid = o.optString("uuid"),
             password = o.optString("password"),
             cipher = o.optString("cipher", "aes-256-gcm"),
@@ -215,6 +216,7 @@ internal fun parseConfigModelJson(jsonStr: String, appearance: AppearanceSetting
             skipCertVerify = o.optBoolean("skipCertVerify", false),
             network = o.optString("network", "tcp"),
             flow = o.optString("flow"),
+            packetEncoding = o.optString("packetEncoding"),
             username = o.optString("username"),
             privateKey = o.optString("privateKey"),
             publicKey = o.optString("publicKey"),
@@ -222,11 +224,18 @@ internal fun parseConfigModelJson(jsonStr: String, appearance: AppearanceSetting
             alpn = o.optStringList("alpn"),
             realityPublicKey = o.optString("realityPublicKey"),
             realityShortId = o.optString("realityShortId"),
+            realitySupportX25519Mlkem768 = o.optBoolean("realitySupportX25519Mlkem768", false),
             wsPath = o.optString("wsPath"),
             wsHost = o.optString("wsHost"),
             grpcServiceName = o.optString("grpcServiceName"),
             h2Path = o.optString("h2Path"),
             h2Host = o.optString("h2Host"),
+            xhttpPath = o.optString("xhttpPath"),
+            xhttpHost = o.optString("xhttpHost"),
+            xhttpMode = o.optString("xhttpMode"),
+            xhttpNoGrpcHeader = o.optBoolean("xhttpNoGrpcHeader", false),
+            xhttpPaddingBytes = o.optString("xhttpPaddingBytes"),
+            xhttpReuseSettings = RuntimeJsonCodec.parseXhttpReuseSettings(o.optJSONObject("xhttpReuseSettings")),
             obfs = o.optString("obfs"),
             obfsPassword = o.optString("obfsPassword"),
             plugin = o.optString("plugin"),
@@ -265,5 +274,10 @@ internal fun parseConfigModelJson(jsonStr: String, appearance: AppearanceSetting
         )
     }
 
-    return ParsedConfigModel(settings, customProxies, proxyGroupConfigs)
+    val ppArr = root.optJSONArray("proxyProviders") ?: JSONArray()
+    val proxyProviders = List(ppArr.length()) { i ->
+        RuntimeJsonCodec.parseProviderObject(ppArr.getJSONObject(i))
+    }
+
+    return ParsedConfigModel(settings, customProxies, proxyProviders, proxyGroupConfigs)
 }

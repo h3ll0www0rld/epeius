@@ -13,6 +13,7 @@ func readProxyNodeFromYaml(item *yaml.Node) ProxyNodeConfigJson {
 		Server:            nodeStr(item, "server", ""),
 		Port:              nodeInt(item, "port", 443),
 		UDP:               nodeBool(item, "udp", true),
+		TFO:               nodeBool(item, "tfo", false),
 		UUID:              nodeStr(item, "uuid", ""),
 		Password:          nodeStr(item, "password", ""),
 		Cipher:            nodeStr(item, "cipher", "aes-256-gcm"),
@@ -21,6 +22,7 @@ func readProxyNodeFromYaml(item *yaml.Node) ProxyNodeConfigJson {
 		SkipCertVerify:    nodeBool(item, "skip-cert-verify", false),
 		Network:           nodeStr(item, "network", "tcp"),
 		Flow:              nodeStr(item, "flow", ""),
+		PacketEncoding:    nodeStr(item, "packet-encoding", ""),
 		Username:          nodeStr(item, "username", ""),
 		PrivateKey:        nodeStr(item, "private-key", ""),
 		PublicKey:         nodeStr(item, "public-key", ""),
@@ -34,6 +36,7 @@ func readProxyNodeFromYaml(item *yaml.Node) ProxyNodeConfigJson {
 	if ro := derefAlias(mapGet(item, "reality-opts")); ro != nil && ro.Kind == yaml.MappingNode {
 		node.RealityPublicKey = nodeStr(ro, "public-key", "")
 		node.RealityShortID = nodeStr(ro, "short-id", "")
+		node.RealitySupportX25519MLKEM = nodeBool(ro, "support-x25519mlkem768", false)
 	}
 	if ws := derefAlias(mapGet(item, "ws-opts")); ws != nil && ws.Kind == yaml.MappingNode {
 		node.WSPath = nodeStr(ws, "path", "")
@@ -50,6 +53,23 @@ func readProxyNodeFromYaml(item *yaml.Node) ProxyNodeConfigJson {
 			node.H2Host = hosts[0]
 		} else {
 			node.H2Host = nodeStr(h2, "host", "")
+		}
+	}
+	if xh := derefAlias(mapGet(item, "xhttp-opts")); xh != nil && xh.Kind == yaml.MappingNode {
+		node.XHTTPPath = nodeStr(xh, "path", "")
+		node.XHTTPHost = nodeStr(xh, "host", "")
+		node.XHTTPMode = nodeStr(xh, "mode", "")
+		node.XHTTPNoGRPCHeader = nodeBool(xh, "no-grpc-header", false)
+		node.XHTTPPaddingBytes = nodeStr(xh, "x-padding-bytes", "")
+		if rs := derefAlias(mapGet(xh, "reuse-settings")); rs != nil && rs.Kind == yaml.MappingNode {
+			node.XHTTPReuseSettings = XHTTPReuseSettingsJson{
+				MaxConcurrency:   nodeStr(rs, "max-concurrency", ""),
+				MaxConnections:   nodeStr(rs, "max-connections", ""),
+				CMaxReuseTimes:   nodeStr(rs, "c-max-reuse-times", ""),
+				HMaxRequestTimes: nodeStr(rs, "h-max-request-times", ""),
+				HMaxReusableSecs: nodeStr(rs, "h-max-reusable-secs", ""),
+				HKeepAlivePeriod: nodeInt(rs, "h-keep-alive-period", 0),
+			}
 		}
 	}
 	return node
@@ -80,14 +100,20 @@ func applyTlsExtras(entry *yaml.Node, p ProxyNodeConfigJson, sniKey string, with
 	}
 	setOptStr(entry, "client-fingerprint", p.ClientFingerprint)
 	if withReality {
-		if p.RealityPublicKey != "" || p.RealityShortID != "" {
+		if p.RealityPublicKey != "" || p.RealityShortID != "" || p.RealitySupportX25519MLKEM {
 			ro := mapEnsureSubmap(entry, "reality-opts")
 			setOptStr(ro, "public-key", p.RealityPublicKey)
 			setOptStr(ro, "short-id", p.RealityShortID)
+			if p.RealitySupportX25519MLKEM {
+				mapSetBool(ro, "support-x25519mlkem768", true)
+			} else {
+				mapDelete(ro, "support-x25519mlkem768")
+			}
 			pruneEmptySubmap(entry, "reality-opts")
 		} else if ro := derefAlias(mapGet(entry, "reality-opts")); ro != nil {
 			mapDelete(ro, "public-key")
 			mapDelete(ro, "short-id")
+			mapDelete(ro, "support-x25519mlkem768")
 			pruneEmptySubmap(entry, "reality-opts")
 		}
 	}
@@ -135,6 +161,40 @@ func applyTransportOpts(entry *yaml.Node, p ProxyNodeConfigJson) {
 			pruneEmptySubmap(entry, "h2-opts")
 		}
 	}
+	if net == "xhttp" {
+		rs := p.XHTTPReuseSettings
+		hasReuse := rs.MaxConcurrency != "" || rs.MaxConnections != "" || rs.CMaxReuseTimes != "" ||
+			rs.HMaxRequestTimes != "" || rs.HMaxReusableSecs != "" || rs.HKeepAlivePeriod > 0
+		hasXhttp := p.XHTTPPath != "" || p.XHTTPHost != "" || p.XHTTPMode != "" ||
+			p.XHTTPNoGRPCHeader || p.XHTTPPaddingBytes != "" || hasReuse
+		if hasXhttp || mapGet(entry, "xhttp-opts") != nil {
+			xh := mapEnsureSubmap(entry, "xhttp-opts")
+			setOptStr(xh, "path", p.XHTTPPath)
+			setOptStr(xh, "host", p.XHTTPHost)
+			setOptStr(xh, "mode", p.XHTTPMode)
+			if p.XHTTPNoGRPCHeader {
+				mapSetBool(xh, "no-grpc-header", true)
+			} else {
+				mapDelete(xh, "no-grpc-header")
+			}
+			setOptStr(xh, "x-padding-bytes", p.XHTTPPaddingBytes)
+			if hasReuse || mapGet(xh, "reuse-settings") != nil {
+				rsNode := mapEnsureSubmap(xh, "reuse-settings")
+				setOptStr(rsNode, "max-concurrency", rs.MaxConcurrency)
+				setOptStr(rsNode, "max-connections", rs.MaxConnections)
+				setOptStr(rsNode, "c-max-reuse-times", rs.CMaxReuseTimes)
+				setOptStr(rsNode, "h-max-request-times", rs.HMaxRequestTimes)
+				setOptStr(rsNode, "h-max-reusable-secs", rs.HMaxReusableSecs)
+				if rs.HKeepAlivePeriod > 0 {
+					mapSetInt(rsNode, "h-keep-alive-period", rs.HKeepAlivePeriod)
+				} else {
+					mapDelete(rsNode, "h-keep-alive-period")
+				}
+				pruneEmptySubmap(xh, "reuse-settings")
+			}
+			pruneEmptySubmap(entry, "xhttp-opts")
+		}
+	}
 }
 
 func applyProxyNodeToYaml(entry *yaml.Node, p ProxyNodeConfigJson) {
@@ -143,12 +203,18 @@ func applyProxyNodeToYaml(entry *yaml.Node, p ProxyNodeConfigJson) {
 	mapSetStr(entry, "server", p.Server)
 	mapSetInt(entry, "port", p.Port)
 	mapSetBool(entry, "udp", p.UDP)
+	if p.TFO {
+		mapSetBool(entry, "tfo", true)
+	} else {
+		mapDelete(entry, "tfo")
+	}
 
 	switch p.Type {
 	case "vless":
 		mapSetStr(entry, "uuid", p.UUID)
 		mapSetBool(entry, "tls", p.TLS)
 		setOptStr(entry, "flow", p.Flow)
+		setOptStr(entry, "packet-encoding", p.PacketEncoding)
 		applyTlsExtras(entry, p, "servername", true)
 		applyTransportOpts(entry, p)
 	case "vmess":

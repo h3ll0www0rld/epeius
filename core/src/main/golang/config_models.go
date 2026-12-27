@@ -161,36 +161,54 @@ type ExperimentalJson struct {
 	Fingerprints      []string `json:"fingerprints"`
 }
 
+type XHTTPReuseSettingsJson struct {
+	MaxConcurrency   string `json:"maxConcurrency"`
+	MaxConnections   string `json:"maxConnections"`
+	CMaxReuseTimes   string `json:"cMaxReuseTimes"`
+	HMaxRequestTimes string `json:"hMaxRequestTimes"`
+	HMaxReusableSecs string `json:"hMaxReusableSecs"`
+	HKeepAlivePeriod int    `json:"hKeepAlivePeriod"`
+}
+
 type ProxyNodeConfigJson struct {
-	Name              string           `json:"name"`
-	Type              string           `json:"type"`
-	Server            string           `json:"server"`
-	Port              int              `json:"port"`
-	UDP               bool             `json:"udp"`
-	UUID              string           `json:"uuid"`
-	Password          string           `json:"password"`
-	Cipher            string           `json:"cipher"`
-	TLS               bool             `json:"tls"`
-	SNI               string           `json:"sni"`
-	SkipCertVerify    bool             `json:"skipCertVerify"`
-	Network           string           `json:"network"`
-	Flow              string           `json:"flow"`
-	Username          string           `json:"username"`
-	PrivateKey        string           `json:"privateKey"`
-	PublicKey         string           `json:"publicKey"`
-	ClientFingerprint string           `json:"clientFingerprint"`
-	ALPN              []string         `json:"alpn"`
-	RealityPublicKey  string           `json:"realityPublicKey"`
-	RealityShortID    string           `json:"realityShortId"`
-	WSPath            string           `json:"wsPath"`
-	WSHost            string           `json:"wsHost"`
-	GRPCServiceName   string           `json:"grpcServiceName"`
-	H2Path            string           `json:"h2Path"`
-	H2Host            string           `json:"h2Host"`
-	Obfs              string           `json:"obfs"`
-	ObfsPassword      string           `json:"obfsPassword"`
-	Plugin            string           `json:"plugin"`
-	PluginOpts        OrderedStringMap `json:"pluginOpts"`
+	Name                      string                 `json:"name"`
+	Type                      string                 `json:"type"`
+	Server                    string                 `json:"server"`
+	Port                      int                    `json:"port"`
+	UDP                       bool                   `json:"udp"`
+	TFO                       bool                   `json:"tfo"`
+	UUID                      string                 `json:"uuid"`
+	Password                  string                 `json:"password"`
+	Cipher                    string                 `json:"cipher"`
+	TLS                       bool                   `json:"tls"`
+	SNI                       string                 `json:"sni"`
+	SkipCertVerify            bool                   `json:"skipCertVerify"`
+	Network                   string                 `json:"network"`
+	Flow                      string                 `json:"flow"`
+	PacketEncoding            string                 `json:"packetEncoding"`
+	Username                  string                 `json:"username"`
+	PrivateKey                string                 `json:"privateKey"`
+	PublicKey                 string                 `json:"publicKey"`
+	ClientFingerprint         string                 `json:"clientFingerprint"`
+	ALPN                      []string               `json:"alpn"`
+	RealityPublicKey          string                 `json:"realityPublicKey"`
+	RealityShortID            string                 `json:"realityShortId"`
+	RealitySupportX25519MLKEM bool                   `json:"realitySupportX25519Mlkem768"`
+	WSPath                    string                 `json:"wsPath"`
+	WSHost                    string                 `json:"wsHost"`
+	GRPCServiceName           string                 `json:"grpcServiceName"`
+	H2Path                    string                 `json:"h2Path"`
+	H2Host                    string                 `json:"h2Host"`
+	XHTTPPath                 string                 `json:"xhttpPath"`
+	XHTTPHost                 string                 `json:"xhttpHost"`
+	XHTTPMode                 string                 `json:"xhttpMode"`
+	XHTTPNoGRPCHeader         bool                   `json:"xhttpNoGrpcHeader"`
+	XHTTPPaddingBytes         string                 `json:"xhttpPaddingBytes"`
+	XHTTPReuseSettings        XHTTPReuseSettingsJson `json:"xhttpReuseSettings"`
+	Obfs                      string                 `json:"obfs"`
+	ObfsPassword              string                 `json:"obfsPassword"`
+	Plugin                    string                 `json:"plugin"`
+	PluginOpts                OrderedStringMap       `json:"pluginOpts"`
 }
 
 type ProxyNameReplaceJson struct {
@@ -219,6 +237,7 @@ type ProxyProviderJson struct {
 	VehicleType         string                    `json:"vehicleType"`
 	URL                 string                    `json:"url"`
 	Path                string                    `json:"path"`
+	Proxy               string                    `json:"proxy"`
 	Interval            int                       `json:"interval"`
 	HealthCheckEnable   bool                      `json:"healthCheckEnable"`
 	HealthCheckURL      string                    `json:"healthCheckUrl"`
@@ -271,6 +290,7 @@ type RuleProviderConfigItem struct {
 	VehicleType string `json:"vehicleType"`
 	URL         string `json:"url"`
 	Path        string `json:"path"`
+	Proxy       string `json:"proxy"`
 	Interval    int    `json:"interval"`
 }
 
@@ -284,104 +304,4 @@ type TunBootConfig struct {
 	DNSHijack       []string `json:"dnsHijack"`
 	IncludePackages []string `json:"includePackages"`
 	ExcludePackages []string `json:"excludePackages"`
-}
-
-func defaultConfigModel() ConfigModelJson {
-	return ConfigModelJson{
-		General: GeneralSettingsJson{
-			Mode:              "rule",
-			LogLevel:          "info",
-			MixedPort:         7890,
-			BindAddress:       "*",
-			LanAllowedIps:     []string{"0.0.0.0/0", "::/0"},
-			IPv6:              true,
-			FindProcessMode:   "strict",
-			EtagSupport:       true,
-			KeepAliveIdle:     600,
-			KeepAliveInterval: 30,
-		},
-		Dns: DnsSettingsJson{
-			UseHosts:                    true,
-			UseSystemHosts:              true,
-			IPv6Timeout:                 100,
-			EnhancedMode:                "fake-ip",
-			FakeIPRange:                 "198.18.0.1/16",
-			FakeIPFilterMode:            "blacklist",
-			FakeIPTTL:                   1,
-			CacheAlgorithm:              "lru",
-			CacheMaxSize:                4096,
-			DefaultNameserver:           []string{},
-			Nameserver:                  []string{},
-			Fallback:                    []string{},
-			FakeIPFilter:                []string{},
-			ProxyServerNameserver:       []string{},
-			ProxyServerNameserverPolicy: NewOrderedStringMap(),
-			DirectNameserver:            []string{},
-			NameserverPolicy:            NewOrderedStringMap(),
-			FallbackFilter: FallbackFilterJson{
-				GeoIP:     true,
-				GeoIPCode: "CN",
-				IPCIDR:    []string{},
-				Domain:    []string{},
-				GeoSite:   []string{},
-			},
-		},
-		Tun: TunSettingsJson{
-			Enable:              true,
-			Stack:               "mixed",
-			MTU:                 9000,
-			Inet6Address:        []string{"fdfe:dcba:9876::1/126"},
-			DNSHijack:           []string{"0.0.0.0:53"},
-			AutoRoute:           true,
-			AutoDetectInterface: true,
-			GSOMaxSize:          65536,
-			UDPTimeout:          300,
-			ICMPTimeout:         30,
-			RouteAddress:        []string{},
-			RouteExcludeAddress: []string{},
-			IncludePackages:     []string{},
-			ExcludePackages:     []string{},
-		},
-		Sniffer: SnifferSettingsJson{
-			ForceDNSMapping:     true,
-			ParsePureIP:         true,
-			OverrideDestination: true,
-			HTTPPorts:           []string{},
-			HTTPOverrideDest:    true,
-			TLSPorts:            []string{},
-			QUICPorts:           []string{},
-			ForceDomain:         []string{},
-			SkipDomain:          []string{},
-			SkipSrcAddress:      []string{},
-			SkipDstAddress:      []string{},
-		},
-		Hosts: NewOrderedStringMap(),
-		GeoData: GeoDataSettingsJson{
-			GeodataLoader:     "memconservative",
-			GeositeMatcher:    "succinct",
-			GeoUpdateInterval: 24,
-			GeoIPUrl:          "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat",
-			GeoSiteUrl:        "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat",
-			MMDBUrl:           "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
-			ASNUrl:            "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb",
-		},
-		Profile: ProfileSettingsJson{
-			StoreSelected: true,
-		},
-		Ntp: NtpSettingsJson{
-			Server:   "time.apple.com",
-			Port:     123,
-			Interval: 30,
-		},
-		Tls: TlsSettingsJson{
-			CustomCertificates: []string{},
-		},
-		Experimental: ExperimentalJson{
-			QUICGoDisableECN: true,
-			Fingerprints:     []string{},
-		},
-		CustomProxies:  []ProxyNodeConfigJson{},
-		ProxyProviders: []ProxyProviderJson{},
-		ProxyGroups:    []ProxyGroupConfigJson{},
-	}
 }

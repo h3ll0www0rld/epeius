@@ -136,4 +136,46 @@ class ProxyUriParserTest {
         assertNotNull(bad)
         assertEquals("Bad\\uZZZZNode", bad!!.name)
     }
+
+    @Test
+    fun parseVlessRealityXhttpWithExtraXmux() {
+        val raw = "vless://30f83189-c00f-4da7-9800-000000000001@64.186.2.1:443" +
+            "?security=reality&type=xhttp&path=%2Fb2badaee%2Fabc&host=x.example.com&mode=stream-one" +
+            "&packetEncoding=xudp&sni=sniper-tech.com&fp=chrome&sid=98fa764b&pbk=0rjvbPUBKEY" +
+            "&support-x25519mlkem768=true&tfo=1" +
+            "&extra=%7B%22noGRPCHeader%22%3Atrue%2C%22xPaddingBytes%22%3A%22100-200%22%2C" +
+            "%22note%22%3A%22a%2Cb%7Dc%22%2C" +
+            "%22xmux%22%3A%7B%22maxConcurrency%22%3A%2216-32%22%2C%22maxConnections%22%3A%220%22%2C" +
+            "%22cMaxReuseTimes%22%3A%225-10%22%2C%22hMaxRequestTimes%22%3A%22600-900%22%2C" +
+            "%22hMaxReusableSecs%22%3A%221800-3000%22%2C%22hKeepAlivePeriod%22%3A45%7D%7D" +
+            "#%F0%9F%87%BA%F0%9F%87%B8%20DMIT%20%E7%BE%8E%E5%9B%BD"
+        val node = ProxyUriParser.parse(raw)
+        assertNotNull(node)
+        node!!
+        assertEquals("vless", node.type)
+        assertEquals("🇺🇸 DMIT 美国", node.name)
+        assertEquals("64.186.2.1", node.server)
+        assertEquals(443, node.port)
+        assertEquals("30f83189-c00f-4da7-9800-000000000001", node.uuid)
+        assertTrue(node.tls)
+        assertTrue(node.tfo)
+        assertEquals("xudp", node.packetEncoding)
+        assertEquals("sniper-tech.com", node.sni)
+        assertEquals("chrome", node.clientFingerprint)
+        assertEquals("98fa764b", node.realityShortId)
+        assertEquals("0rjvbPUBKEY", node.realityPublicKey)
+        assertTrue(node.realitySupportX25519Mlkem768)
+        assertEquals("xhttp", node.network)
+        assertEquals("/b2badaee/abc", node.xhttpPath)
+        assertEquals("x.example.com", node.xhttpHost)
+        assertEquals("stream-one", node.xhttpMode)
+        assertTrue(node.xhttpNoGrpcHeader)
+        assertEquals("100-200", node.xhttpPaddingBytes)
+        assertEquals("16-32", node.xhttpReuseSettings.maxConcurrency)
+        assertEquals("0", node.xhttpReuseSettings.maxConnections)
+        assertEquals("5-10", node.xhttpReuseSettings.cMaxReuseTimes)
+        assertEquals("600-900", node.xhttpReuseSettings.hMaxRequestTimes)
+        assertEquals("1800-3000", node.xhttpReuseSettings.hMaxReusableSecs)
+        assertEquals(45, node.xhttpReuseSettings.hKeepAlivePeriod)
+    }
 }

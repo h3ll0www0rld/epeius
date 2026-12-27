@@ -108,6 +108,7 @@ data class ProxyProviderUi(
     val vehicleType: String = "http",
     val url: String = "",
     val path: String = "",
+    val proxy: String = "",
     val interval: Int = 3600,
     val healthCheckEnable: Boolean = true,
     val healthCheckUrl: String = "https://www.gstatic.com/generate_204",
@@ -123,12 +124,23 @@ data class ProxyProviderUi(
 )
 
 @Immutable
+data class XhttpReuseSettings(
+    val maxConcurrency: String = "",
+    val maxConnections: String = "",
+    val cMaxReuseTimes: String = "",
+    val hMaxRequestTimes: String = "",
+    val hMaxReusableSecs: String = "",
+    val hKeepAlivePeriod: Int = 0
+)
+
+@Immutable
 data class ProxyNodeConfig(
     val name: String,
     val type: String = "vless",
     val server: String = "",
     val port: Int = 443,
     val udp: Boolean = true,
+    val tfo: Boolean = false,
     val uuid: String = "",
     val password: String = "",
     val cipher: String = "aes-256-gcm",
@@ -137,6 +149,7 @@ data class ProxyNodeConfig(
     val skipCertVerify: Boolean = false,
     val network: String = "tcp",
     val flow: String = "",
+    val packetEncoding: String = "",
     val username: String = "",
     val privateKey: String = "",
     val publicKey: String = "",
@@ -144,11 +157,18 @@ data class ProxyNodeConfig(
     val alpn: List<String> = emptyList(),
     val realityPublicKey: String = "",
     val realityShortId: String = "",
+    val realitySupportX25519Mlkem768: Boolean = false,
     val wsPath: String = "",
     val wsHost: String = "",
     val grpcServiceName: String = "",
     val h2Path: String = "",
     val h2Host: String = "",
+    val xhttpPath: String = "",
+    val xhttpHost: String = "",
+    val xhttpMode: String = "",
+    val xhttpNoGrpcHeader: Boolean = false,
+    val xhttpPaddingBytes: String = "",
+    val xhttpReuseSettings: XhttpReuseSettings = XhttpReuseSettings(),
     val obfs: String = "",
     val obfsPassword: String = "",
     val plugin: String = "",
@@ -205,6 +225,7 @@ data class RuleProviderUi(
     val vehicleType: String = "http",
     val url: String = "",
     val path: String = "",
+    val proxy: String = "",
     val interval: Int = 86400,
     val ruleCount: Int = 0,
     val updatedAt: String = "--:--",

@@ -255,7 +255,9 @@ fun AppProxyScreen(
                                 checked = checked,
                                 onCheckedChange = { togglePackage(app.packageName) },
                                 shapes = shapes,
-                                colors = ListItemDefaults.segmentedColors(),
+                                colors = ListItemDefaults.segmentedColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainer
+                                ),
                                 modifier = Modifier.animateItem(
                                     fadeInSpec = effectsSpec,
                                     placementSpec = placementSpec,

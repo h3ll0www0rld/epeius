@@ -219,34 +219,38 @@ fun RuleEditorSheet(
                 )
             }
 
-            Button(
-                enabled = canSave,
-                onClick = {
-                    val ruleStr = RuleCodec.formatRuleString(
-                        type = ruleType,
-                        payload = payload,
-                        proxy = proxy,
-                        noResolve = showNoResolve && noResolve
-                    )
-                    onSave(ruleStr, insertPos == 0)
-                },
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("保存")
-            }
-
-            if (isEditMode && onDelete != null) {
+                if (isEditMode && onDelete != null) {
+                    Button(
+                        onClick = onDelete,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("删除")
+                    }
+                }
                 Button(
-                    onClick = onDelete,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                    enabled = canSave,
+                    onClick = {
+                        val ruleStr = RuleCodec.formatRuleString(
+                            type = ruleType,
+                            payload = payload,
+                            proxy = proxy,
+                            noResolve = showNoResolve && noResolve
+                        )
+                        onSave(ruleStr, insertPos == 0)
+                    },
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("删除")
+                    Text("保存")
                 }
             }
         }

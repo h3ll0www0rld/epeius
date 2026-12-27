@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -33,8 +34,8 @@ type coreController struct {
 	configMu     sync.Mutex
 	homeDir      string
 	configPath   string
-	running      bool
-	startedAt    time.Time
+	running       atomic.Bool
+	startedAtUnix atomic.Int64
 	protectFn    func(fd int) bool
 	resolvePkgFn func(proto int, srcIP string, srcPort int, dstIP string, dstPort int) string
 
@@ -246,10 +247,10 @@ func (c *coreController) startOrReload(tunFd int, isReload bool) string {
 	executor.ApplyConfig(cfg, true)
 	c.setLogLevel(cfg.General.LogLevel.String())
 	c.invalidateOfflineCache()
-	if !c.running || !isReload {
-		c.startedAt = time.Now()
+	if !c.running.Load() || !isReload {
+		c.startedAtUnix.Store(time.Now().UnixNano())
 	}
-	c.running = true
+	c.running.Store(true)
 	return ""
 }
 
@@ -260,7 +261,8 @@ func (c *coreController) stop() {
 	c.closeAllConnectionsLocked()
 	executor.Shutdown()
 	listener.LastTunConf = LC.Tun{}
-	c.running = false
+	c.running.Store(false)
+	c.startedAtUnix.Store(0)
 	c.invalidateOfflineCache()
 }
 
@@ -274,18 +276,16 @@ func (c *coreController) closeAllConnectionsLocked() {
 }
 
 func (c *coreController) snapshotJson() string {
-	c.mu.Lock()
-	running := c.running
-	started := c.startedAt
-	c.mu.Unlock()
+	running := c.running.Load()
+	startedNs := c.startedAtUnix.Load()
 
 	up, down := statistic.DefaultManager.Now()
 	totalUp, totalDown := statistic.DefaultManager.Total()
 	mem := statistic.DefaultManager.Memory()
 	snap := statistic.DefaultManager.Snapshot()
 	var uptime int64
-	if running && !started.IsZero() {
-		uptime = int64(time.Since(started).Seconds())
+	if running && startedNs > 0 {
+		uptime = int64(time.Since(time.Unix(0, startedNs)).Seconds())
 	}
 	res := snapshotResponse{
 		Running:           running,
@@ -374,8 +374,10 @@ func (c *coreController) importRawConfig(rawYaml string) string {
 }
 
 func validateConfigBytes(raw []byte) string {
-	if _, err := executor.ParseWithBytes(raw); err != nil {
+	cfg, err := executor.ParseWithBytes(raw)
+	if err != nil {
 		return err.Error()
 	}
+	closeParsedProviders(cfg)
 	return ""
 }

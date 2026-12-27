@@ -30,7 +30,7 @@ func (c *coreController) snapshotOfflineProxyState(
 		if cachePath == "" {
 			continue
 		}
-		if info, err := os.Stat(cachePath); err == nil && !info.IsDir() {
+		if info, err := os.Stat(cachePath); err == nil && !info.IsDir() && info.Size() > 0 {
 			_ = prov.Initial()
 		}
 	}

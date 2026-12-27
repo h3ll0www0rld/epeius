@@ -105,14 +105,10 @@ object CoreHost {
         return block()
     }
 
-    private inline fun mutateConfigAndReload(rebuildTun: Boolean = false, block: () -> String): String {
+    private inline fun mutateConfig(block: () -> String): String {
         val ctx = appContext ?: return "context null"
         ensureInitialized(ctx)
-        val err = block()
-        if (err.isNotEmpty()) return err
-        return synchronized(tunnelLock) {
-            if (isTunnelRunning) reloadTunnel(rebuildTun) else ""
-        }
+        return block()
     }
 
     fun getCoreVersion(): String = withCore("") { MihomoBridge.nativeGetVersion() }
@@ -198,48 +194,42 @@ object CoreHost {
     fun readConfigModelJson(): String = withCore("{}") { MihomoBridge.nativeReadConfigModelJson() }
     fun readTunBootConfigJson(): String = withCore("{}") { MihomoBridge.nativeReadTunBootConfigJson() }
 
+    @Suppress("UNUSED_PARAMETER")
     fun patchSettingsJson(settingsJson: String, rebuildTun: Boolean): String =
-        mutateConfigAndReload(rebuildTun) { MihomoBridge.nativePatchSettingsJson(settingsJson) }
+        mutateConfig { MihomoBridge.nativePatchSettingsJson(settingsJson) }
 
     fun upsertProxyJson(oldName: String, proxyJson: String): String =
-        mutateConfigAndReload { MihomoBridge.nativeUpsertProxyJson(oldName, proxyJson) }
+        mutateConfig { MihomoBridge.nativeUpsertProxyJson(oldName, proxyJson) }
 
     fun deleteProxy(name: String): String =
-        mutateConfigAndReload { MihomoBridge.nativeDeleteProxy(name) }
+        mutateConfig { MihomoBridge.nativeDeleteProxy(name) }
 
     fun upsertProxyProviderJson(oldName: String, providerJson: String): String =
-        mutateConfigAndReload { MihomoBridge.nativeUpsertProxyProviderJson(oldName, providerJson) }
+        mutateConfig { MihomoBridge.nativeUpsertProxyProviderJson(oldName, providerJson) }
 
     fun deleteProxyProvider(name: String): String =
-        mutateConfigAndReload { MihomoBridge.nativeDeleteProxyProvider(name) }
+        mutateConfig { MihomoBridge.nativeDeleteProxyProvider(name) }
 
     fun upsertProxyGroupJson(oldName: String, groupJson: String): String =
-        mutateConfigAndReload { MihomoBridge.nativeUpsertProxyGroupJson(oldName, groupJson) }
+        mutateConfig { MihomoBridge.nativeUpsertProxyGroupJson(oldName, groupJson) }
 
     fun deleteProxyGroup(name: String): String =
-        mutateConfigAndReload { MihomoBridge.nativeDeleteProxyGroup(name) }
+        mutateConfig { MihomoBridge.nativeDeleteProxyGroup(name) }
 
     fun saveRulesJson(rulesJson: String): String =
-        mutateConfigAndReload { MihomoBridge.nativeSaveRulesJson(rulesJson) }
+        mutateConfig { MihomoBridge.nativeSaveRulesJson(rulesJson) }
 
     fun upsertRuleProviderJson(oldName: String, providerJson: String): String =
-        mutateConfigAndReload { MihomoBridge.nativeUpsertRuleProviderJson(oldName, providerJson) }
+        mutateConfig { MihomoBridge.nativeUpsertRuleProviderJson(oldName, providerJson) }
 
     fun deleteRuleProvider(name: String): String =
-        mutateConfigAndReload { MihomoBridge.nativeDeleteRuleProvider(name) }
+        mutateConfig { MihomoBridge.nativeDeleteRuleProvider(name) }
 
     fun reorderEntities(kind: String, namesJson: String): String =
         withCore("context null") { MihomoBridge.nativeReorderEntities(kind, namesJson) }
 
-    fun importRawConfig(rawYaml: String): String {
-        val ctx = appContext ?: return "context null"
-        ensureInitialized(ctx)
-        val err = MihomoBridge.nativeImportRawConfig(rawYaml)
-        if (err.isNotEmpty()) return err
-        return synchronized(tunnelLock) {
-            if (isTunnelRunning) reloadTunnel(true) else ""
-        }
-    }
+    fun importRawConfig(rawYaml: String): String =
+        mutateConfig { MihomoBridge.nativeImportRawConfig(rawYaml) }
 
     fun importConfigFile(stagedPath: String): String {
         val file = File(stagedPath)

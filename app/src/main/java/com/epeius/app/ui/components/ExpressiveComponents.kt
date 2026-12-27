@@ -154,7 +154,7 @@ fun NavSegmentedItem(
         onClick = onClick,
         modifier = modifier,
         shapes = shapes,
-        colors = ListItemDefaults.segmentedColors(),
+        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         leadingContent = leadingIcon,
         supportingContent = if (!valueText.isNullOrEmpty()) {
             {
@@ -251,7 +251,7 @@ fun SwitchSegmentedItem(
         onClick = { onCheckedChange(!checked) },
         modifier = modifier,
         shapes = shapes,
-        colors = ListItemDefaults.segmentedColors(),
+        colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         supportingContent = if (!valueText.isNullOrEmpty()) {
             {
                 Text(
