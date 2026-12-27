@@ -16,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -217,16 +216,37 @@ internal fun ConnectionDetailSheet(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            HorizontalDivider()
-            DetailRow("ID", conn.id)
-            DetailRow("目标地址", conn.destinationIp)
-            DetailRow("协议", conn.network)
-            DetailRow("进程", conn.process)
-            DetailRow("匹配规则", conn.rule)
-            DetailRow("代理链", conn.chain.joinToString(" → "))
-            DetailRow("上传", formatBytes(conn.uploadBytes))
-            DetailRow("下载", formatBytes(conn.downloadBytes))
-            DetailRow("开始时间", conn.startTime)
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    DetailRow("ID", conn.id)
+                    DetailRow("目标地址", conn.destinationIp)
+                    DetailRow("协议", conn.network)
+                    DetailRow("进程", conn.process)
+                    DetailRow("匹配规则", conn.rule)
+                    DetailRow("代理链", conn.chain.joinToString(" → "))
+                }
+            }
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    DetailRow("上传", formatBytes(conn.uploadBytes))
+                    DetailRow("下载", formatBytes(conn.downloadBytes))
+                    DetailRow("开始时间", conn.startTime)
+                }
+            }
             if (onAddDomainRule != null || onAddAppRule != null) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(

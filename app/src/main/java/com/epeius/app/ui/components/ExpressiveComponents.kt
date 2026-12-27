@@ -37,6 +37,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.epeius.app.data.ConfigIssue
@@ -243,7 +250,10 @@ fun SwitchSegmentedItem(
     val shapes = ListItemDefaults.segmentedShapes(index = index, count = count)
     SegmentedListItem(
         onClick = { onCheckedChange(!checked) },
-        modifier = modifier,
+        modifier = modifier.semantics(mergeDescendants = true) {
+            role = Role.Switch
+            toggleableState = ToggleableState(checked)
+        },
         shapes = shapes,
         colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         supportingContent = if (!valueText.isNullOrEmpty()) {
@@ -260,7 +270,7 @@ fun SwitchSegmentedItem(
         trailingContent = {
             Switch(
                 checked = checked,
-                onCheckedChange = onCheckedChange
+                onCheckedChange = null
             )
         }
     ) {
@@ -281,6 +291,7 @@ fun ConnectedModeSelector(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
@@ -293,7 +304,12 @@ fun ConnectedModeSelector(
             }
             FilledTonalToggleButton(
                 checked = selectedIndex == index,
-                onCheckedChange = { onSelect(index) },
+                onCheckedChange = {
+                    if (selectedIndex != index) {
+                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        onSelect(index)
+                    }
+                },
                 shapes = shapes,
                 modifier = Modifier.weight(1f)
             ) {

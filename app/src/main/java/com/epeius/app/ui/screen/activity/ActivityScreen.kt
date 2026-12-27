@@ -2,11 +2,13 @@ package com.epeius.app.ui.screen.activity
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -192,91 +194,101 @@ fun ActivityScreen(viewModel: EpeiusViewModel) {
                 )
             }
 
-            if (tabIndex == 0) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(listOf("ALL", "TCP", "UDP"), key = { it }) { net ->
-                        FilterChip(
-                            selected = netFilter == net,
-                            onClick = { netFilter = net },
-                            label = { Text(if (net == "ALL") "全部" else net) }
-                        )
-                    }
-                }
-                if (filteredConnections.isEmpty()) {
-                    EmptyStateIcon(
-                        icon = Icons.Rounded.SwapVert,
-                        label = if (query.isNotBlank() || netFilter != "ALL") "无匹配项" else "暂无连接"
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        segmentedItems(
-                            items = filteredConnections,
-                            key = { it.id },
-                            contentType = "conn"
-                        ) { index, count, conn ->
-                            ConnectionRow(
-                                conn = conn,
-                                shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape,
-                                appLabel = if (conn.process.isNotBlank()) appLabelMap[conn.process] ?: conn.process else null,
-                                viewModel = viewModel,
-                                onClick = { selectedConnection = conn }
-                            )
+            val tabEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            AnimatedContent(
+                targetState = tabIndex,
+                transitionSpec = { fadeIn(tabEffectsSpec) togetherWith fadeOut(tabEffectsSpec) },
+                modifier = Modifier.weight(1f),
+                label = "activity_tab"
+            ) { currentTab ->
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (currentTab == 0) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            items(listOf("ALL", "TCP", "UDP"), key = { it }) { net ->
+                                FilterChip(
+                                    selected = netFilter == net,
+                                    onClick = { netFilter = net },
+                                    label = { Text(if (net == "ALL") "全部" else net) }
+                                )
+                            }
                         }
-                    }
-                }
-            } else {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    item(key = "all_levels") {
-                        FilterChip(
-                            selected = levelFilter == null,
-                            onClick = { levelFilter = null },
-                            label = { Text("全部") }
-                        )
-                    }
-                    items(LogLevel.entries, key = { it.name }) { level ->
-                        FilterChip(
-                            selected = levelFilter == level,
-                            onClick = { levelFilter = level },
-                            label = { Text(level.label) }
-                        )
-                    }
-                }
-                if (filteredLogs.isEmpty()) {
-                    EmptyStateIcon(
-                        icon = Icons.AutoMirrored.Rounded.Article,
-                        label = if (query.isNotBlank() || levelFilter != null) "无匹配项" else "暂无日志"
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        segmentedItems(
-                            items = filteredLogs,
-                            key = { it.id },
-                            contentType = "log"
-                        ) { index, count, entry ->
-                            LogRow(
-                                entry = entry,
-                                shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape,
-                                onClick = {
-                                    val cm = context.getSystemService(ClipboardManager::class.java)
-                                    val text = "[${entry.timestamp}] [${entry.level.label}] ${entry.payload}"
-                                    cm?.setPrimaryClip(ClipData.newPlainText("log", text))
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar("已复制")
-                                    }
-                                }
+                        if (filteredConnections.isEmpty()) {
+                            EmptyStateIcon(
+                                icon = Icons.Rounded.SwapVert,
+                                label = if (query.isNotBlank() || netFilter != "ALL") "无匹配项" else "暂无连接"
                             )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                segmentedItems(
+                                    items = filteredConnections,
+                                    key = { it.id },
+                                    contentType = "conn"
+                                ) { index, count, conn ->
+                                    ConnectionRow(
+                                        conn = conn,
+                                        shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape,
+                                        appLabel = if (conn.process.isNotBlank()) appLabelMap[conn.process] ?: conn.process else null,
+                                        viewModel = viewModel,
+                                        onClick = { selectedConnection = conn }
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item(key = "all_levels") {
+                                FilterChip(
+                                    selected = levelFilter == null,
+                                    onClick = { levelFilter = null },
+                                    label = { Text("全部") }
+                                )
+                            }
+                            items(LogLevel.entries, key = { it.name }) { level ->
+                                FilterChip(
+                                    selected = levelFilter == level,
+                                    onClick = { levelFilter = level },
+                                    label = { Text(level.label) }
+                                )
+                            }
+                        }
+                        if (filteredLogs.isEmpty()) {
+                            EmptyStateIcon(
+                                icon = Icons.AutoMirrored.Rounded.Article,
+                                label = if (query.isNotBlank() || levelFilter != null) "无匹配项" else "暂无日志"
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                segmentedItems(
+                                    items = filteredLogs,
+                                    key = { it.id },
+                                    contentType = "log"
+                                ) { index, count, entry ->
+                                    LogRow(
+                                        entry = entry,
+                                        shape = ListItemDefaults.segmentedShapes(index = index, count = count).shape,
+                                        onClick = {
+                                            val cm = context.getSystemService(ClipboardManager::class.java)
+                                            val text = "[${entry.timestamp}] [${entry.level.label}] ${entry.payload}"
+                                            cm?.setPrimaryClip(ClipData.newPlainText("log", text))
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar("已复制")
+                                            }
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -1,6 +1,10 @@
 package com.epeius.app.ui.screen.settings.sub
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
@@ -28,15 +31,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -57,12 +58,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.epeius.app.data.model.InstalledAppUi
 import com.epeius.app.data.model.PackageFilterMode
 import com.epeius.app.ui.EpeiusViewModel
+import com.epeius.app.ui.components.CompactSearchPill
 import com.epeius.app.ui.components.ConnectedModeSelector
+import com.epeius.app.ui.components.EmptyStateIcon
 import com.epeius.app.ui.components.NavSegmentedItem
 import com.epeius.app.ui.components.SegmentedGroup
+import com.epeius.app.ui.components.TooltipIconButton
 import com.epeius.app.ui.theme.TabularTextStyle
-
-private val AppIconShape = RoundedCornerShape(10.dp)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -124,29 +126,37 @@ fun AppProxyScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
+            MediumFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
                 title = { Text("分应用代理") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                    TooltipIconButton(tooltip = "返回", onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
                     if (mode != PackageFilterMode.ALL) {
-                        IconButton(onClick = {
-                            searchVisible = !searchVisible
-                            if (!searchVisible) query = ""
-                        }) {
+                        val searchLabel = if (searchVisible) "关闭搜索" else "搜索应用"
+                        TooltipIconButton(
+                            tooltip = searchLabel,
+                            onClick = {
+                                searchVisible = !searchVisible
+                                if (!searchVisible) query = ""
+                            }
+                        ) {
                             Icon(
                                 imageVector = if (searchVisible) Icons.Rounded.Close else Icons.Rounded.Search,
-                                contentDescription = null
+                                contentDescription = searchLabel
                             )
                         }
                     }
@@ -183,16 +193,18 @@ fun AppProxyScreen(
                     }
                 }
             } else {
-                AnimatedVisibility(visible = searchVisible) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = { Text("筛选") },
-                        singleLine = true,
-                        textStyle = TabularTextStyle,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                AnimatedVisibility(
+                    visible = searchVisible,
+                    enter = expandVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                        fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()),
+                    exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) +
+                        fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())
+                ) {
+                    CompactSearchPill(
+                        query = query,
+                        onQueryChange = { query = it },
+                        placeholder = "筛选应用",
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                     )
                 }
 
@@ -222,6 +234,8 @@ fun AppProxyScreen(
                     ) {
                         LoadingIndicator()
                     }
+                } else if (filteredApps.isEmpty()) {
+                    EmptyStateIcon(icon = Icons.Rounded.Search, label = "无匹配项")
                 } else {
                     val placementSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
                     val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -271,13 +285,13 @@ fun AppProxyScreen(
                                             contentDescription = null,
                                             modifier = Modifier
                                                 .size(36.dp)
-                                                .clip(AppIconShape)
+                                                .clip(MaterialTheme.shapes.small)
                                         )
                                     } else {
                                         Box(
                                             modifier = Modifier
                                                 .size(36.dp)
-                                                .clip(AppIconShape)
+                                                .clip(MaterialTheme.shapes.small)
                                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                         )
                                     }
@@ -294,7 +308,7 @@ fun AppProxyScreen(
                                 trailingContent = {
                                     Checkbox(
                                         checked = checked,
-                                        onCheckedChange = { togglePackage(app.packageName) }
+                                        onCheckedChange = null
                                     )
                                 }
                             ) {

@@ -12,13 +12,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +40,7 @@ import com.epeius.app.ui.components.SingleChoiceDialog
 import com.epeius.app.ui.components.StringListEditorDialog
 import com.epeius.app.ui.components.SwitchSegmentedItem
 import com.epeius.app.ui.components.TextValueDialog
+import com.epeius.app.ui.components.TooltipIconButton
 import com.epeius.app.ui.components.rememberLazyListDragReorderState
 import com.epeius.app.ui.components.segmentedSection
 import com.epeius.app.ui.components.swapByIndex
@@ -49,7 +51,7 @@ import com.epeius.app.ui.screen.settings.sub.dns.DnsSlotEntry
 import com.epeius.app.ui.screen.settings.sub.dns.dnsItemKey
 import com.epeius.app.ui.screen.settings.sub.dns.dnsSlotSection
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DnsConfigScreen(
     viewModel: EpeiusViewModel,
@@ -145,19 +147,23 @@ fun DnsConfigScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            MediumFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
                 title = { Text("DNS") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                    TooltipIconButton(tooltip = "返回", onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {

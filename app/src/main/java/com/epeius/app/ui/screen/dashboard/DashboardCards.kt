@@ -2,55 +2,43 @@ package com.epeius.app.ui.screen.dashboard
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.center
-import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.Morph
 import com.epeius.app.data.model.TunnelState
 import com.epeius.app.ui.components.TrafficSparkline
 import com.epeius.app.ui.components.formatBytes
@@ -58,25 +46,6 @@ import com.epeius.app.ui.components.formatSpeed
 import com.epeius.app.ui.components.formatUptime
 import com.epeius.app.ui.theme.TabularTextStyle
 import com.epeius.app.ui.theme.tabular
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private class MorphPolygonShape(
-    private val morph: Morph,
-    private val progress: Float
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
-        val path = Path()
-        morph.toPath(progress = progress, path = path)
-        val matrix = Matrix().apply { scale(size.width, size.height) }
-        path.transform(matrix)
-        path.translate(size.center - path.getBounds().center)
-        return Outline.Generic(path)
-    }
-}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -87,69 +56,53 @@ internal fun TunnelStatusCard(
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val morph = remember { Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided) }
 
-    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<androidx.compose.ui.graphics.Color>()
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val fastSpatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
 
     val containerColor by animateColorAsState(
-        targetValue = if (tunnel.running) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainer
-        },
+        targetValue = if (tunnel.running) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceContainer,
         animationSpec = effectsSpec,
         label = "tunnel_container"
     )
     val iconContainerColor by animateColorAsState(
-        targetValue = if (tunnel.running) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
-        },
+        targetValue = if (tunnel.running) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.surfaceContainerHighest,
         animationSpec = effectsSpec,
         label = "tunnel_icon_bg"
     )
     val iconTint by animateColorAsState(
-        targetValue = if (tunnel.running) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        targetValue = if (tunnel.running) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = effectsSpec,
         label = "tunnel_icon_tint"
     )
     val titleColor by animateColorAsState(
-        targetValue = if (tunnel.running) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
+        targetValue = if (tunnel.running) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurface,
         animationSpec = effectsSpec,
         label = "tunnel_title"
     )
     val subtitleColor by animateColorAsState(
-        targetValue = if (tunnel.running) {
-            MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        targetValue = if (tunnel.running) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+        else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = effectsSpec,
         label = "tunnel_subtitle"
     )
 
-    val morphProgress by animateFloatAsState(
+    val morphProgress = animateFloatAsState(
         targetValue = if (tunnel.running) 1f else 0f,
         animationSpec = spatialSpec,
         label = "tunnel_morph"
     )
-    val shapeRotation by animateFloatAsState(
+    val shapeRotation = animateFloatAsState(
         targetValue = if (tunnel.running) 20f else 0f,
         animationSpec = spatialSpec,
         label = "tunnel_rotation"
     )
-    val pressScale by animateFloatAsState(
+    val pressScale = animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
         animationSpec = fastSpatialSpec,
         label = "tunnel_press_scale"
@@ -163,11 +116,18 @@ internal fun TunnelStatusCard(
     }
 
     Card(
-        onClick = handleToggle,
-        interactionSource = interactionSource,
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .toggleable(
+                value = tunnel.running,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Switch,
+                onValueChange = { handleToggle() }
+            )
     ) {
         Row(
             modifier = Modifier
@@ -175,29 +135,13 @@ internal fun TunnelStatusCard(
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .graphicsLayer {
-                        scaleX = pressScale
-                        scaleY = pressScale
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { rotationZ = shapeRotation }
-                        .clip(MorphPolygonShape(morph, morphProgress))
-                        .background(iconContainerColor)
-                )
-                Icon(
-                    imageVector = Icons.Rounded.PowerSettingsNew,
-                    contentDescription = null,
-                    tint = iconTint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            TunnelHeroBadge(
+                progressProvider = { morphProgress.value },
+                rotationProvider = { shapeRotation.value },
+                scaleProvider = { pressScale.value },
+                containerColorProvider = { iconContainerColor },
+                iconTint = iconTint
+            )
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -214,7 +158,7 @@ internal fun TunnelStatusCard(
             }
             Switch(
                 checked = tunnel.running,
-                onCheckedChange = { handleToggle() }
+                onCheckedChange = null
             )
         }
     }

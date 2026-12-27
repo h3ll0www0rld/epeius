@@ -12,22 +12,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +49,7 @@ import com.epeius.app.ui.components.ConfigIssuesDialog
 import com.epeius.app.ui.components.DragHandle
 import com.epeius.app.ui.components.EmptyStateIcon
 import com.epeius.app.ui.components.ErrorSnackbarEffect
+import com.epeius.app.ui.components.TooltipIconButton
 import com.epeius.app.ui.components.dragReorderModifier
 import com.epeius.app.ui.components.rememberLazyListDragReorderState
 import com.epeius.app.ui.components.swapByIndex
@@ -59,7 +60,7 @@ import com.epeius.app.ui.theme.TabularTextStyle
 
 private data class KeyedRule(val id: Long, val rule: RuleUi)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RulesScreen(
     viewModel: EpeiusViewModel,
@@ -127,24 +128,28 @@ fun RulesScreen(
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
+            MediumFlexibleTopAppBar(
                 scrollBehavior = scrollBehavior,
                 title = { Text("分流规则") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                ),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                    TooltipIconButton(tooltip = "返回", onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         modifier = Modifier.padding(end = 12.dp)
                     ) {
@@ -152,7 +157,7 @@ fun RulesScreen(
                             text = "${filtered.size}",
                             style = TabularTextStyle,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
                         )
                     }
                 }
@@ -163,7 +168,7 @@ fun RulesScreen(
                 onClick = { showAddSheet = true },
                 modifier = Modifier.navigationBarsPadding()
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
+                Icon(Icons.Rounded.Add, contentDescription = "添加规则")
             }
         }
     ) { innerPadding ->
@@ -178,7 +183,10 @@ fun RulesScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             )
             if (filtered.isEmpty()) {
-                EmptyStateIcon(icon = Icons.Rounded.Route)
+                EmptyStateIcon(
+                    icon = Icons.Rounded.Route,
+                    label = if (trimmed.isNotEmpty()) "无匹配项" else "暂无规则"
+                )
             } else {
                 LazyColumn(
                     state = listState,

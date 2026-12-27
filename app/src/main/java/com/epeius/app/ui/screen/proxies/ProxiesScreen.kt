@@ -1,10 +1,12 @@
 package com.epeius.app.ui.screen.proxies
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -241,28 +243,36 @@ fun ProxiesScreen(
                 )
             }
 
-            if (tabIndex == 0) {
-                ProxyGroupsList(
-                    displayedGroups = displayedGroups,
-                    listState = listState,
-                    singleColumn = singleColumn,
-                    hasQuery = trimmedQuery.isNotEmpty(),
-                    onToggleExpand = { name, expanded -> expandedMap[name] = expanded },
-                    onLocate = locateSelected,
-                    onTestGroup = { viewModel.testGroupDelay(it) },
-                    onSelectNode = { g, n -> viewModel.selectProxy(g, n) },
-                    onTestNodeDelay = { g, n -> viewModel.testNodeDelay(g, n) }
-                )
-            } else {
-                ProxyProvidersList(
-                    providers = providers,
-                    expandedMap = providerExpandedMap,
-                    singleColumn = singleColumn,
-                    onToggleExpand = { name, expanded -> providerExpandedMap[name] = expanded },
-                    onRefresh = { p -> if (!p.updating) viewModel.refreshProxyProvider(p.name) },
-                    onTestProvider = { viewModel.testProxyProviderDelay(it) },
-                    onTestNodeDelay = { p, n -> viewModel.testProviderNodeDelay(p, n) }
-                )
+            val tabEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+            AnimatedContent(
+                targetState = tabIndex,
+                transitionSpec = { fadeIn(tabEffectsSpec) togetherWith fadeOut(tabEffectsSpec) },
+                modifier = Modifier.weight(1f),
+                label = "proxies_tab"
+            ) { currentTab ->
+                if (currentTab == 0) {
+                    ProxyGroupsList(
+                        displayedGroups = displayedGroups,
+                        listState = listState,
+                        singleColumn = singleColumn,
+                        hasQuery = trimmedQuery.isNotEmpty(),
+                        onToggleExpand = { name, expanded -> expandedMap[name] = expanded },
+                        onLocate = locateSelected,
+                        onTestGroup = { viewModel.testGroupDelay(it) },
+                        onSelectNode = { g, n -> viewModel.selectProxy(g, n) },
+                        onTestNodeDelay = { g, n -> viewModel.testNodeDelay(g, n) }
+                    )
+                } else {
+                    ProxyProvidersList(
+                        providers = providers,
+                        expandedMap = providerExpandedMap,
+                        singleColumn = singleColumn,
+                        onToggleExpand = { name, expanded -> providerExpandedMap[name] = expanded },
+                        onRefresh = { p -> if (!p.updating) viewModel.refreshProxyProvider(p.name) },
+                        onTestProvider = { viewModel.testProxyProviderDelay(it) },
+                        onTestNodeDelay = { p, n -> viewModel.testProviderNodeDelay(p, n) }
+                    )
+                }
             }
         }
     }

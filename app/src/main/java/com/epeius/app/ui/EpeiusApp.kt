@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,8 @@ import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -86,13 +90,24 @@ fun EpeiusApp(viewModel: EpeiusViewModel) {
     val currentRoute = backStackEntry?.destination?.route
     val showTopLevelNav = currentRoute in EpeiusRoutes.TOP_LEVEL
 
-    val navigateTopLevel: (String) -> Unit = { route ->
-        navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+    val navigateTopLevel: (String) -> Unit = remember(navController) {
+        { route ->
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
             }
-            launchSingleTop = true
-            restoreState = true
+        }
+    }
+    val navContent = remember(navController, viewModel, navigateTopLevel) {
+        movableContentOf {
+            EpeiusNavHost(
+                navController = navController,
+                viewModel = viewModel,
+                navigateTopLevel = navigateTopLevel
+            )
         }
     }
 
@@ -121,7 +136,9 @@ fun EpeiusApp(viewModel: EpeiusViewModel) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxHeight(),
+                        .fillMaxHeight()
+                        .navigationBarsPadding()
+                        .consumeWindowInsets(WindowInsets.navigationBars),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     Box(
@@ -129,11 +146,7 @@ fun EpeiusApp(viewModel: EpeiusViewModel) {
                             .widthIn(max = 840.dp)
                             .fillMaxSize()
                     ) {
-                        EpeiusNavHost(
-                            navController = navController,
-                            viewModel = viewModel,
-                            navigateTopLevel = navigateTopLevel
-                        )
+                        navContent()
                     }
                 }
             }
@@ -160,11 +173,7 @@ fun EpeiusApp(viewModel: EpeiusViewModel) {
                         .padding(bottom = innerPadding.calculateBottomPadding())
                         .consumeWindowInsets(innerPadding)
                 ) {
-                    EpeiusNavHost(
-                        navController = navController,
-                        viewModel = viewModel,
-                        navigateTopLevel = navigateTopLevel
-                    )
+                    navContent()
                 }
             }
         }
