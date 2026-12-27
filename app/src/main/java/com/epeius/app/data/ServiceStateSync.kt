@@ -146,6 +146,7 @@ internal class ServiceStateSync(
     private val syncLock = Any()
     private var pendingReload = false
     private var pendingRebuildTun = false
+    private var pendingSync = false
     private val runtimeSyncTrigger = Channel<Unit>(Channel.CONFLATED)
 
     @Volatile private var lastConnectionsJson: String = ""
@@ -166,6 +167,7 @@ internal class ServiceStateSync(
                     doRebuildTun = pendingRebuildTun
                     pendingReload = false
                     pendingRebuildTun = false
+                    pendingSync = false
                 }
                 if (doReload && runCatching { svc.isRunning }.getOrDefault(false)) {
                     val err = runCatching { svc.reloadTunnel(doRebuildTun) }
@@ -196,10 +198,18 @@ internal class ServiceStateSync(
         dispatchNow: Boolean = true
     ) {
         synchronized(syncLock) {
+            pendingSync = true
             if (needsReload) pendingReload = true
             if (rebuildTun) pendingRebuildTun = true
         }
         if (dispatchNow) {
+            runtimeSyncTrigger.trySend(Unit)
+        }
+    }
+
+    fun flushPendingSyncIfNeeded() {
+        val shouldDispatch = synchronized(syncLock) { pendingSync || pendingReload }
+        if (shouldDispatch) {
             runtimeSyncTrigger.trySend(Unit)
         }
     }

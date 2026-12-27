@@ -30,6 +30,15 @@ private val XhttpModeOptions = listOf("默认", "auto", "packet-up", "stream-up"
 private val ObfsOptions = listOf("无", "salamander")
 private val SsPlugins = listOf("无", "obfs", "v2ray-plugin", "shadow-tls", "restls", "gost-plugin")
 
+internal fun supportedNetworksFor(protocol: String): List<String> = when (protocol) {
+    "trojan" -> listOf("tcp", "ws", "grpc")
+    "vless" -> listOf("tcp", "ws", "grpc", "h2", "xhttp")
+    else -> listOf("tcp", "ws", "grpc", "h2")
+}
+
+internal fun normalizeNetworkForProtocol(protocol: String, currentNetwork: String): String =
+    if (currentNetwork in supportedNetworksFor(protocol)) currentNetwork else "tcp"
+
 @Composable
 internal fun ProxyNodeEditorDialogs(
     draft: ProxyNodeConfig,
@@ -43,18 +52,18 @@ internal fun ProxyNodeEditorDialogs(
 ) {
     when (activeChoice) {
         "type" -> SingleChoiceDialog("协议", SupportedProtocols, draft.type, onDismissChoice) {
-            onDraftChange(draft.copy(type = it))
+            onDraftChange(
+                draft.copy(
+                    type = it,
+                    network = normalizeNetworkForProtocol(it, draft.network)
+                )
+            )
         }
         "cipher" -> SingleChoiceDialog("加密方式", CipherOptions, draft.cipher, onDismissChoice) {
             onDraftChange(draft.copy(cipher = it))
         }
         "network" -> {
-            val opts = when (draft.type) {
-                "trojan" -> listOf("tcp", "ws", "grpc")
-                "vless" -> listOf("tcp", "ws", "grpc", "h2", "xhttp")
-                else -> listOf("tcp", "ws", "grpc", "h2")
-            }
-            SingleChoiceDialog("传输协议", opts, draft.network, onDismissChoice) {
+            SingleChoiceDialog("传输协议", supportedNetworksFor(draft.type), draft.network, onDismissChoice) {
                 onDraftChange(draft.copy(network = it))
             }
         }

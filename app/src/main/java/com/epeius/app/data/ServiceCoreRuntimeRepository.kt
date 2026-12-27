@@ -195,6 +195,9 @@ class ServiceCoreRuntimeRepository(
             _errorMessage.value = err.ifEmpty { null }
             if (err.isNotEmpty()) {
                 stateSync.refreshConfigState(svc)
+                if (stateSync.isCurrentVersion(ver)) {
+                    stateSync.flushPendingSyncIfNeeded()
+                }
             } else {
                 val isCurrent = stateSync.isCurrentVersion(ver)
                 if (isCurrent) {
@@ -317,6 +320,9 @@ class ServiceCoreRuntimeRepository(
                 if (_settings.value == before) {
                     _settings.value = prev
                 }
+                if (stateSync.isCurrentVersion(ver)) {
+                    stateSync.flushPendingSyncIfNeeded()
+                }
             } else {
                 _errorMessage.value = null
                 stateSync.scheduleRuntimeSync(
@@ -328,20 +334,27 @@ class ServiceCoreRuntimeRepository(
         }
     }
 
-    private suspend fun runImport(action: (IEpeiusService) -> String): String = withContext(configDispatcher) {
-        val svc = client.service.value ?: return@withContext "service disconnected"
+    private suspend fun runImport(action: (IEpeiusService) -> String): String {
+        val svc = client.service.value ?: return "service disconnected"
         val ver = stateSync.bumpVersion()
-        val err = runCatching { action(svc) }.getOrElse { it.message ?: "error" }
-        _errorMessage.value = err.ifEmpty { null }
-        if (err.isEmpty()) {
-            stateSync.refreshConfigState(svc, ver)
-            stateSync.scheduleRuntimeSync(
-                needsReload = true,
-                rebuildTun = true,
-                dispatchNow = stateSync.isCurrentVersion(ver)
-            )
+        return withContext(configDispatcher) {
+            val err = runCatching { action(svc) }.getOrElse { it.message ?: "error" }
+            _errorMessage.value = err.ifEmpty { null }
+            val isCurrent = stateSync.isCurrentVersion(ver)
+            if (err.isEmpty()) {
+                if (isCurrent) {
+                    stateSync.refreshConfigState(svc, ver)
+                }
+                stateSync.scheduleRuntimeSync(
+                    needsReload = true,
+                    rebuildTun = true,
+                    dispatchNow = isCurrent
+                )
+            } else if (isCurrent) {
+                stateSync.flushPendingSyncIfNeeded()
+            }
+            err
         }
-        err
     }
 
     override suspend fun importRawConfig(rawYaml: String): String = runImport { it.importRawConfig(rawYaml) }
