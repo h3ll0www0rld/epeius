@@ -212,6 +212,20 @@ func (c *coreController) updateSystemDns(serversCsv string) {
 	resolver.ResetConnection()
 }
 
+func (c *coreController) notifyNetworkChanged() {
+	iface.FlushCache()
+	resolver.ResetConnection()
+	if !c.running.Load() {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.running.Load() {
+		return
+	}
+	c.closeAllConnectionsLocked()
+}
+
 func (c *coreController) startOrReload(tunFd int, isReload bool) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()

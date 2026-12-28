@@ -27,8 +27,7 @@ class EpeiusVpnService : VpnService() {
     private var activePfd: ParcelFileDescriptor? = null
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
-    @Volatile
-    private var underlyingNetwork: Network? = null
+    private val physicalNetworks = PhysicalNetworkTracker<Network>()
 
     override fun onCreate() {
         super.onCreate()
@@ -63,9 +62,6 @@ class EpeiusVpnService : VpnService() {
             val result = runCatching {
                 val dupFd = rebuildTunAndDupFd()
                 if (dupFd != null) {
-                    underlyingNetwork?.let { net ->
-                        runCatching { setUnderlyingNetworks(arrayOf(net)) }
-                    }
                     dupFd to ""
                 } else {
                     null to "tun establish failed"
@@ -89,6 +85,7 @@ class EpeiusVpnService : VpnService() {
         closeActivePfd()
         val pfd = buildTunInterface() ?: return null
         activePfd = pfd
+        applyUnderlyingNetwork(physicalNetworks.currentPrimary())
         return runCatching {
             ParcelFileDescriptor.dup(pfd.fileDescriptor).detachFd()
         }.getOrNull()
@@ -114,40 +111,68 @@ class EpeiusVpnService : VpnService() {
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                underlyingNetwork = network
-                runCatching { setUnderlyingNetworks(arrayOf(network)) }
-                CoreHost.updateSystemDnsFromLinkProperties(
-                    runCatching { cm.getLinkProperties(network) }.getOrNull()
+                val caps = runCatching { cm.getNetworkCapabilities(network) }.getOrNull()
+                if (caps != null && !PhysicalNetworkScore.isUsablePhysical(caps)) return
+                val transition = physicalNetworks.onAvailableOrUpdated(
+                    network,
+                    PhysicalNetworkScore.fromCapabilities(caps)
                 )
+                applyNetworkTransition(cm, transition)
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) {
+                val transition = if (!PhysicalNetworkScore.isUsablePhysical(networkCapabilities)) {
+                    physicalNetworks.onLost(network)
+                } else {
+                    physicalNetworks.onAvailableOrUpdated(
+                        network,
+                        PhysicalNetworkScore.fromCapabilities(networkCapabilities)
+                    )
+                }
+                applyNetworkTransition(cm, transition)
             }
 
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
-                if (underlyingNetwork == null || underlyingNetwork == network) {
-                    underlyingNetwork = network
-                    runCatching { setUnderlyingNetworks(arrayOf(network)) }
+                if (physicalNetworks.currentPrimary() == network) {
                     CoreHost.updateSystemDnsFromLinkProperties(linkProperties)
                 }
             }
 
             override fun onLost(network: Network) {
-                if (underlyingNetwork == network) {
-                    underlyingNetwork = null
-                    CoreHost.syncSystemDnsFromConnectivity(this@EpeiusVpnService)
-                    val fallback = cm.activeNetwork?.takeIf { net ->
-                        val caps = cm.getNetworkCapabilities(net)
-                        caps != null &&
-                            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                    }
-                    underlyingNetwork = fallback
-                    runCatching {
-                        setUnderlyingNetworks(if (fallback != null) arrayOf(fallback) else null)
-                    }
-                }
+                applyNetworkTransition(cm, physicalNetworks.onLost(network))
             }
         }
         networkCallback = cb
         runCatching { cm.registerNetworkCallback(request, cb) }
+    }
+
+    private fun applyUnderlyingNetwork(network: Network?) {
+        runCatching {
+            setUnderlyingNetworks(if (network != null) arrayOf(network) else null)
+        }
+    }
+
+    private fun applyNetworkTransition(
+        cm: ConnectivityManager,
+        transition: NetworkSelectionChange<Network>
+    ) {
+        if (!transition.primaryChanged) return
+        applyUnderlyingNetwork(transition.current)
+        val current = transition.current
+        if (current != null) {
+            val updated = CoreHost.updateSystemDnsFromLinkProperties(
+                runCatching { cm.getLinkProperties(current) }.getOrNull()
+            )
+            if (!updated) {
+                CoreHost.syncSystemDnsFromConnectivity(this)
+            }
+        }
+        if (transition.shouldNotifyCore) {
+            CoreHost.notifyNetworkChanged()
+        }
     }
 
     private fun buildTunInterface(): ParcelFileDescriptor? {
@@ -267,6 +292,7 @@ class EpeiusVpnService : VpnService() {
         }
         networkCallback = null
         connectivityManager = null
+        physicalNetworks.clear()
         closeActivePfd()
         CoreHost.attachVpnService(null)
         super.onDestroy()

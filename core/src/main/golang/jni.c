@@ -9,6 +9,7 @@ extern void epeius_set_platform_callback(JNIEnv *env, jobject callback);
 
 extern void goInit(char *homeDir, char *configPath);
 extern void goUpdateSystemDns(char *serversCsv);
+extern void goNotifyNetworkChanged(void);
 extern char *goCoreVersion(void);
 extern char *goStart(int tunFd);
 extern char *goReload(int tunFd);
@@ -117,6 +118,12 @@ JNIEXPORT void JNICALL BRIDGE(nativeInit)(JNIEnv *env, jobject thiz, jstring hom
 JNIEXPORT void JNICALL BRIDGE(nativeUpdateSystemDns)(JNIEnv *env, jobject thiz, jstring serversCsv) {
     (void)thiz;
     call_go_void1(env, serversCsv, goUpdateSystemDns);
+}
+
+JNIEXPORT void JNICALL BRIDGE(nativeNotifyNetworkChanged)(JNIEnv *env, jobject thiz) {
+    (void)env;
+    (void)thiz;
+    goNotifyNetworkChanged();
 }
 
 JNIEXPORT jstring JNICALL BRIDGE(nativeGetVersion)(JNIEnv *env, jobject thiz) {

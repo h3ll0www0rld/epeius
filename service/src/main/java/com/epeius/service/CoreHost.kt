@@ -87,14 +87,21 @@ object CoreHost {
         runCatching { MihomoBridge.nativeUpdateSystemDns(serversCsv) }
     }
 
-    fun updateSystemDnsFromLinkProperties(lp: LinkProperties?) {
+    fun updateSystemDnsFromLinkProperties(lp: LinkProperties?): Boolean {
         val csv = SystemDnsSync.formatDnsServersCsv(lp)
-        if (csv.isNotEmpty()) updateSystemDns(csv)
+        if (csv.isEmpty()) return false
+        updateSystemDns(csv)
+        return true
     }
 
     fun syncSystemDnsFromConnectivity(context: Context) {
         val csv = SystemDnsSync.resolveActiveDnsCsv(context)
         if (csv.isNotEmpty()) updateSystemDns(csv)
+    }
+
+    fun notifyNetworkChanged() {
+        if (!initialized || !isTunnelRunning) return
+        runCatching { MihomoBridge.nativeNotifyNetworkChanged() }
     }
 
     fun getConfigFile(context: Context): File = File(context.filesDir, "config.yaml")

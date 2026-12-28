@@ -18,6 +18,7 @@ object MihomoBridge {
 
     external fun nativeInit(homeDir: String, configPath: String, callback: PlatformCallback)
     external fun nativeUpdateSystemDns(serversCsv: String)
+    external fun nativeNotifyNetworkChanged()
     external fun nativeGetVersion(): String
     external fun nativeStart(tunFd: Int): String
     external fun nativeReload(tunFd: Int): String

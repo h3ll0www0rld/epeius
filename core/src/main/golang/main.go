@@ -46,6 +46,11 @@ func goUpdateSystemDns(serversCsv *C.char) {
 	core.updateSystemDns(C.GoString(serversCsv))
 }
 
+//export goNotifyNetworkChanged
+func goNotifyNetworkChanged() {
+	core.notifyNetworkChanged()
+}
+
 //export goCoreVersion
 func goCoreVersion() *C.char {
 	return C.CString(constant.Version)
