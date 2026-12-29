@@ -74,10 +74,10 @@ private fun LazyListScope.snellSections(
     val keys = buildList {
         add("snPsk"); add("snVer"); add("clientFingerprint")
         if (s.version == 6) { add("snUserKey"); add("snMode"); add("snReuse") }
-        else if (s.version == 4 || s.version == 5) add("snReuse")
-        add("snObfsMode")
-        if (s.obfsMode.isNotBlank() && !(s.version == 6 && s.obfsMode in setOf("http", "tls"))) {
-            add("snObfsHost")
+        else {
+            if (s.version == 4 || s.version == 5) add("snReuse")
+            add("snObfsMode")
+            if (s.obfsMode in setOf("http", "tls")) add("snObfsHost")
         }
     }
     segmentedSection(keyPrefix = "sn_${s.version}_${keys.size}", title = "Snell", count = keys.size) { i, c ->

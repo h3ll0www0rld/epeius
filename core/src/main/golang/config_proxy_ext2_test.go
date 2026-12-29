@@ -72,6 +72,20 @@ func TestMieruPortRangeAndSnellConstraints(t *testing.T) {
 	if m.CustomProxies[1].Snell.ObfsMode != "http" || m.CustomProxies[0].Mieru.PortRange != "2090-2099" {
 		t.Fatalf("unexpected round-trip models: %+v", m.CustomProxies)
 	}
+
+	// Snell version == 0 (default v1) must also strip udp.
+	snellDefault := `{
+		"name":"SN0","type":"snell","server":"sn0.example.com","port":443,"udp":true,
+		"snell":{"psk":"secret","version":0}
+	}`
+	if err := UpsertProxy(cfgPath, "", snellDefault); err != nil {
+		t.Fatal(err)
+	}
+	raw4, _ := os.ReadFile(cfgPath)
+	idx := strings.Index(string(raw4), "name: SN0")
+	if idx < 0 || strings.Contains(string(raw4)[idx:], "udp:") {
+		t.Fatalf("expected udp stripped on snell default version (0):\n%s", string(raw4))
+	}
 }
 
 func TestAnyTlsSshShadowQuicTrustTunnelMasqueRoundTrip(t *testing.T) {

@@ -57,7 +57,8 @@ internal fun ProxyNodeEditorDialogs(
             onDraftChange(
                 draft.copy(
                     type = it,
-                    network = normalizeNetworkForProtocol(it, draft.network)
+                    network = normalizeNetworkForProtocol(it, draft.network),
+                    udp = if (it == "snell" && draft.snell.version <= 2) false else draft.udp
                 )
             )
         }

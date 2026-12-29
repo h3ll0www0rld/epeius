@@ -136,7 +136,7 @@ func applySnellOpts(entry *yaml.Node, p ProxyNodeConfigJson) {
 	mapSetStr(entry, "psk", s.Psk)
 	setOptInt(entry, "version", s.Version)
 	setOptStr(entry, "client-fingerprint", p.ClientFingerprint)
-	if s.Version == 1 || s.Version == 2 {
+	if s.Version <= 2 {
 		mapDelete(entry, "udp")
 	}
 	if s.Version == 6 {

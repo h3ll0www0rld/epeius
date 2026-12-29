@@ -209,6 +209,14 @@ class ConfigValidatorTest {
                     mieru = MieruOptions(portRange = "2090-2099")
                 ),
                 ProxyNodeConfig(
+                    name = "SnellDefaultUdp",
+                    type = "snell",
+                    server = "s0.example.com",
+                    port = 443,
+                    udp = true,
+                    snell = SnellOptions(psk = "k", version = 0)
+                ),
+                ProxyNodeConfig(
                     name = "SnellV2Bad",
                     type = "snell",
                     server = "s.example.com",
@@ -243,6 +251,7 @@ class ConfigValidatorTest {
             ruleProviders = emptyList()
         )
         assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "MieruRangeOk").isEmpty())
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "SnellDefaultUdp").any { it.message.contains("不支持 UDP") })
         assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "SnellV2Bad").size == 2)
         assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "SnellV6BadObfs").any { it.message.contains("tls") })
         assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "TtConflict").any { it.message.contains("max-streams") })

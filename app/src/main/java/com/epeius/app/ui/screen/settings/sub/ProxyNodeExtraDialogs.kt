@@ -12,8 +12,7 @@ private val MieruMuxModes = listOf("默认", "MULTIPLEXING_OFF", "MULTIPLEXING_L
 private val MieruHandshakeModes = listOf("默认", "HANDSHAKE_STANDARD", "HANDSHAKE_NO_WAIT")
 private val SnellVersions = listOf("默认", "1", "2", "3", "4", "5", "6")
 private val SnellModes = listOf("默认", "default", "unshaped", "unsafe-raw")
-private val SnellObfsV15 = listOf("无", "http", "tls", "shadow-tls", "restls")
-private val SnellObfsV6 = listOf("无", "shadow-tls", "restls")
+private val SnellObfsModes = listOf("无", "http", "tls")
 private val QuicCongestionOptions = listOf("默认", "cubic", "new_reno", "bbr", "bbr_meta_v1", "bbr_meta_v2")
 private val BbrProfileOptions = listOf("默认", "standard", "conservative", "aggressive")
 private val MasqueNetworks = listOf("默认", "h3", "h2", "h3-l4proxy")
@@ -49,15 +48,22 @@ internal fun ExtraProtocolNodeDialogs(
         }
         "snVer" -> SingleChoiceDialog("版本", SnellVersions, if (sn.version > 0) "${sn.version}" else "默认", onDismissChoice) {
             val v = it.toIntOrNull() ?: 0
-            val nextObfs = if (v == 6 && sn.obfsMode in setOf("http", "tls")) "" else sn.obfsMode
-            val nextSn = if (v == 6) sn.copy(version = v, obfsMode = nextObfs)
-            else sn.copy(version = v, userKey = "", mode = "", reuse = if (v == 4 || v == 5) sn.reuse else false)
-            onDraftChange(draft.copy(snell = nextSn))
+            val clearObfs = v == 6 && sn.obfsMode in setOf("http", "tls")
+            val nextSn = if (v == 6) {
+                sn.copy(
+                    version = v,
+                    obfsMode = if (clearObfs) "" else sn.obfsMode,
+                    obfsHost = if (clearObfs) "" else sn.obfsHost
+                )
+            } else {
+                sn.copy(version = v, userKey = "", mode = "", reuse = if (v == 4 || v == 5) sn.reuse else false)
+            }
+            onDraftChange(draft.copy(snell = nextSn, udp = if (v <= 2) false else draft.udp))
         }
         "snMode" -> SingleChoiceDialog("模式", SnellModes, sn.mode.ifEmpty { "默认" }, onDismissChoice) {
             onDraftChange(draft.copy(snell = sn.copy(mode = if (it == "默认") "" else it)))
         }
-        "snObfsMode" -> SingleChoiceDialog("混淆类型", if (sn.version == 6) SnellObfsV6 else SnellObfsV15, sn.obfsMode.ifEmpty { "无" }, onDismissChoice) {
+        "snObfsMode" -> SingleChoiceDialog("混淆类型", SnellObfsModes, sn.obfsMode.ifEmpty { "无" }, onDismissChoice) {
             onDraftChange(draft.copy(snell = sn.copy(obfsMode = if (it == "无") "" else it)))
         }
         "sqCc" -> SingleChoiceDialog("拥塞控制", QuicCongestionOptions, sq.congestionController.ifEmpty { "默认" }, onDismissChoice) {

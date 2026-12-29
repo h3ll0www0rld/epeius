@@ -87,8 +87,9 @@ object ConfigValidator {
                 if (sn.psk.isBlank()) {
                     issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」缺少 PSK"))
                 }
-                if (sn.version in 1..2 && p.udp) {
-                    issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」Snell v${sn.version} 不支持 UDP"))
+                if (sn.version <= 2 && p.udp) {
+                    val verLabel = if (sn.version == 0) "默认(v1)" else "v${sn.version}"
+                    issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」Snell $verLabel 不支持 UDP"))
                 }
                 if (sn.version == 6 && sn.obfsMode.lowercase() in setOf("http", "tls")) {
                     issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」Snell v6 不支持 ${sn.obfsMode} 混淆"))
