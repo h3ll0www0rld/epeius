@@ -157,7 +157,7 @@ func ReadConfigModel(configPath string) (*ConfigModelJson, error) {
 		m.Ntp.WriteToSystem = nodeBool(ntp, "write-to-system", m.Ntp.WriteToSystem)
 	}
 
-	// TLS (exact v1.19.35 tag: custom-certifactes)
+	// TLS (exact v1.19.36 tag: custom-certifactes)
 	if tlsNode := mapGet(root, "tls"); tlsNode != nil {
 		m.Tls.Certificate = nodeStr(tlsNode, "certificate", m.Tls.Certificate)
 		m.Tls.PrivateKey = nodeStr(tlsNode, "private-key", m.Tls.PrivateKey)

@@ -190,7 +190,7 @@ func PatchSettings(configPath string, settingsJson string) error {
 	mapSetStr(tlsNode, "client-auth-type", in.Tls.ClientAuthType)
 	mapSetStr(tlsNode, "client-auth-cert", in.Tls.ClientAuthCert)
 	mapSetStr(tlsNode, "ech-key", in.Tls.EchKey)
-	// Intentional Mihomo v1.19.35 upstream spelling ("custom-certifactes")
+	// Intentional Mihomo v1.19.36 upstream spelling ("custom-certifactes")
 	mapSetStrList(tlsNode, "custom-certifactes", in.Tls.CustomCertificates)
 
 	// Experimental

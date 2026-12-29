@@ -1,6 +1,6 @@
 # Epeius Agent Guide
 
-Agent-oriented map and rules for Epeius — a minimalist, **Android-only** Mihomo (`v1.19.35`) proxy client built with Kotlin, Jetpack Compose, and Material 3 Expressive.
+Agent-oriented map and rules for Epeius — a minimalist, **Android-only** Mihomo (`v1.19.36`) proxy client built with Kotlin, Jetpack Compose, and Material 3 Expressive.
 For toolchain setup, full build commands, and device debugging, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## 1. Scope & Hard Boundaries
@@ -15,7 +15,7 @@ Strict one-way module dependency: **`:app` -> `:service` -> `:core`**. Never add
 
 - **`:app` (`com.epeius.app`, main process)**: Compose MD3E UI, SAF I/O, state presentation. Talks to `:service` strictly via AIDL (`IEpeiusService`). Only pure UI appearance prefs (dark mode, Dynamic Color, proxy column layout) live in `SharedPreferences`.
 - **`:service` (`com.epeius.service`, `android:process=":service"`)**: `EpeiusVpnService` (`VpnService`, TUN fd, per-app filter, `protect(fd)`), `EpeiusControlService` (AIDL server), `CoreHost` (`getConnectionOwnerUid` + `:core` orchestration).
-- **`:core` (`com.epeius.core`, native JNI)**: Go Modules dependency on `github.com/metacubex/mihomo` (`v1.19.35`), outputting `core/src/main/jniLibs/arm64-v8a/libmihomo.so` (16KB page aligned).
+- **`:core` (`com.epeius.core`, native JNI)**: Go Modules dependency on `github.com/metacubex/mihomo` (`v1.19.36`), outputting `core/src/main/jniLibs/arm64-v8a/libmihomo.so` (16KB page aligned).
 
 | Area | Key Paths |
 | --- | --- |
