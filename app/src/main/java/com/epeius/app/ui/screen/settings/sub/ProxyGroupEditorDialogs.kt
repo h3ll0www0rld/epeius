@@ -17,7 +17,7 @@ internal val BuiltinPolicies = listOf("DIRECT", "REJECT", "REJECT-DROP", "PASS",
 internal val ProxyProtocolTypes = listOf(
     "ss", "ssr", "vmess", "vless", "trojan", "hysteria", "hysteria2",
     "tuic", "wireguard", "socks5", "http", "snell", "anytls", "mieru",
-    "ssh", "direct", "reject"
+    "sudoku", "naive", "ssh", "direct", "reject"
 )
 
 @Composable

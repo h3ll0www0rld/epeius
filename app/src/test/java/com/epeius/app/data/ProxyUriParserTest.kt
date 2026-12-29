@@ -178,4 +178,31 @@ class ProxyUriParserTest {
         assertEquals("1800-3000", node.xhttpReuseSettings.hMaxReusableSecs)
         assertEquals(45, node.xhttpReuseSettings.hKeepAlivePeriod)
     }
+
+    @Test
+    fun parseNaiveUris() {
+        val httpsNode = ProxyUriParser.parse(
+            "naive+https://alice:p%40ss@proxy.example.com:8443?sni=cdn.example.com&udp-over-tcp=1&udp-over-tcp-version=2#NV-HTTPS"
+        )!!
+        assertEquals("naive", httpsNode.type)
+        assertEquals("NV-HTTPS", httpsNode.name)
+        assertEquals("alice", httpsNode.username)
+        assertEquals("p@ss", httpsNode.password)
+        assertEquals("proxy.example.com", httpsNode.server)
+        assertEquals(8443, httpsNode.port)
+        assertEquals("https", httpsNode.naive.protocol)
+        assertEquals("cdn.example.com", httpsNode.sni)
+        assertTrue(httpsNode.udp)
+        assertTrue(httpsNode.naive.udpOverTcp)
+        assertEquals(2, httpsNode.naive.udpOverTcpVersion)
+
+        val quicNode = ProxyUriParser.parse("naive+quic://u:p@q.example.com#NV-QUIC")!!
+        assertEquals("quic", quicNode.naive.protocol)
+        assertEquals(443, quicNode.port)
+
+        val httpNode = ProxyUriParser.parse("naive+http://u:p@h.example.com?sni=ignored.example.com#NV-HTTP")!!
+        assertEquals("http", httpNode.naive.protocol)
+        assertEquals(80, httpNode.port)
+        assertEquals("", httpNode.sni)
+    }
 }

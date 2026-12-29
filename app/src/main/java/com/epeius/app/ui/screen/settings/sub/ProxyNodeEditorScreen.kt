@@ -15,7 +15,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -39,6 +38,7 @@ import com.epeius.app.ui.EpeiusViewModel
 import com.epeius.app.ui.components.EditorSaveDeleteActions
 import com.epeius.app.ui.components.NavSegmentedItem
 import com.epeius.app.ui.components.SwitchSegmentedItem
+import com.epeius.app.ui.components.TooltipIconButton
 import com.epeius.app.ui.components.segmentedSection
 import kotlinx.coroutines.launch
 
@@ -77,12 +77,12 @@ fun ProxyNodeEditorScreen(
                 scrollBehavior = scrollBehavior,
                 title = { Text(if (original == null) "添加节点" else "编辑节点") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                    TooltipIconButton(tooltip = "返回", onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回")
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
+                    TooltipIconButton(tooltip = "从剪贴板导入", onClick = {
                         val cm = context.getSystemService(ClipboardManager::class.java)
                         val raw = cm?.primaryClip?.takeIf { it.itemCount > 0 }
                             ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
@@ -94,7 +94,7 @@ fun ProxyNodeEditorScreen(
                             scope.launch { snackbarHostState.showSnackbar("无效链接") }
                         }
                     }) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = null)
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = "从剪贴板导入")
                     }
                     EditorSaveDeleteActions(
                         canSave = canSave,
@@ -138,21 +138,42 @@ fun ProxyNodeEditorScreen(
                     "tuic" -> { add("uuid"); add("password") }
                     "ss" -> { add("cipher"); add("password") }
                     "wireguard" -> { add("privateKey"); add("publicKey") }
-                    "socks5", "http" -> { add("username"); add("password") }
+                    "socks5", "http", "naive" -> { add("username"); add("password") }
+                    "sudoku" -> Unit
                     else -> add("password")
                 }
                 if (draft.type == "vmess") add("cipher")
             }
-            segmentedSection(keyPrefix = "auth_${draft.type}", title = "认证", count = authItems.size) { index, count ->
-                when (val field = authItems[index]) {
-                    "uuid" -> NavSegmentedItem(index, count, "UUID", draft.uuid.ifEmpty { "--" }) { activeText = field }
-                    "packetEncoding" -> NavSegmentedItem(index, count, "数据包编码", draft.packetEncoding.ifEmpty { "默认" }) { activeChoice = "packetEncoding" }
-                    "password" -> NavSegmentedItem(index, count, "密码", if (draft.password.isEmpty()) "--" else "••••••") { activeText = field }
-                    "cipher" -> NavSegmentedItem(index, count, "加密方式", draft.cipher) { activeChoice = "cipher" }
-                    "username" -> NavSegmentedItem(index, count, "用户名", draft.username.ifEmpty { "--" }) { activeText = field }
-                    "privateKey" -> NavSegmentedItem(index, count, "私钥", draft.privateKey.ifEmpty { "--" }) { activeText = field }
-                    "publicKey" -> NavSegmentedItem(index, count, "公钥", draft.publicKey.ifEmpty { "--" }) { activeText = field }
+            if (authItems.isNotEmpty()) {
+                segmentedSection(keyPrefix = "auth_${draft.type}", title = "认证", count = authItems.size) { index, count ->
+                    when (val field = authItems[index]) {
+                        "uuid" -> NavSegmentedItem(index, count, "UUID", draft.uuid.ifEmpty { "--" }) { activeText = field }
+                        "packetEncoding" -> NavSegmentedItem(index, count, "数据包编码", draft.packetEncoding.ifEmpty { "默认" }) { activeChoice = "packetEncoding" }
+                        "password" -> NavSegmentedItem(index, count, "密码", if (draft.password.isEmpty()) "--" else "••••••") { activeText = field }
+                        "cipher" -> NavSegmentedItem(index, count, "加密方式", draft.cipher) { activeChoice = "cipher" }
+                        "username" -> NavSegmentedItem(index, count, "用户名", draft.username.ifEmpty { "--" }) { activeText = field }
+                        "privateKey" -> NavSegmentedItem(index, count, "私钥", draft.privateKey.ifEmpty { "--" }) { activeText = field }
+                        "publicKey" -> NavSegmentedItem(index, count, "公钥", draft.publicKey.ifEmpty { "--" }) { activeText = field }
+                    }
                 }
+            }
+
+            if (draft.type == "sudoku") {
+                sudokuNodeSections(
+                    draft = draft,
+                    onDraftChange = { draft = it },
+                    onChoice = { activeChoice = it },
+                    onText = { activeText = it },
+                    onSpecial = { activeSpecial = it }
+                )
+            }
+            if (draft.type == "naive") {
+                naiveNodeSections(
+                    draft = draft,
+                    onDraftChange = { draft = it },
+                    onChoice = { activeChoice = it },
+                    onText = { activeText = it }
+                )
             }
 
             if (draft.type == "ss") {
@@ -171,7 +192,7 @@ fun ProxyNodeEditorScreen(
             val alwaysTls = draft.type in setOf("trojan", "hysteria2", "tuic")
             val tlsActive = alwaysTls || draft.tls
             val tlsKeys = buildList {
-                if (draft.type !in setOf("wireguard", "ss")) {
+                if (draft.type !in setOf("wireguard", "ss", "sudoku", "naive")) {
                     if (!alwaysTls) add("tls")
                     if (tlsActive && draft.type !in setOf("socks5", "http")) {
                         add("sni"); add("skipCertVerify"); add("alpn"); add("clientFingerprint")
@@ -266,6 +287,16 @@ fun ProxyNodeEditorScreen(
     }
 
     ProxyNodeEditorDialogs(
+        draft = draft,
+        activeChoice = activeChoice,
+        activeText = activeText,
+        activeSpecial = activeSpecial,
+        onDraftChange = { draft = it },
+        onDismissChoice = { activeChoice = null },
+        onDismissText = { activeText = null },
+        onDismissSpecial = { activeSpecial = null }
+    )
+    SudokuNaiveNodeDialogs(
         draft = draft,
         activeChoice = activeChoice,
         activeText = activeText,

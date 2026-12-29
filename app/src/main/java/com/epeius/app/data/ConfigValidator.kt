@@ -57,6 +57,24 @@ object ConfigValidator {
             if (p.port !in 1..65535) {
                 issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」端口无效 (${p.port})"))
             }
+            if (p.type == "sudoku") {
+                val s = p.sudoku
+                if (s.key.isBlank()) {
+                    issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」缺少密钥"))
+                }
+                if (s.paddingRate.isNotBlank()) {
+                    val rate = s.paddingRate.toDoubleOrNull()
+                    if (rate == null || rate.isNaN() || rate !in 0.0..1.0) {
+                        issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」填充率必须在 0–1 之间"))
+                    }
+                }
+                if (s.serverKey.isNotBlank() && s.httpMask.enable && s.udpMode == "force" && !s.httpMask.tls) {
+                    issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」Sudoku v2 的 udp-mode=force 启用 HTTPMask 时需开启 TLS"))
+                }
+            }
+            if (p.type == "naive" && p.naive.protocol.equals("http", ignoreCase = true) && p.naive.ech.enable) {
+                issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」Naive 的 http 协议不支持 ECH"))
+            }
         }
 
         val providerNames = proxyProviders.map { it.name }.toSet()

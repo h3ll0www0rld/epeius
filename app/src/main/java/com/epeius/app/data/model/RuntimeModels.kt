@@ -134,6 +134,51 @@ data class XhttpReuseSettings(
 )
 
 @Immutable
+data class SudokuHttpMaskConfig(
+    val enable: Boolean = true,
+    val mode: String = "",
+    val tls: Boolean = false,
+    val host: String = "",
+    val pathRoot: String = ""
+)
+
+@Immutable
+data class SudokuOptions(
+    val key: String = "",
+    val serverKey: String = "",
+    val aeadMethod: String = "",
+    val paddingRate: String = "",
+    val tableType: String = "",
+    val customTable: String = "",
+    val customTables: List<String> = emptyList(),
+    val multiplex: String = "",
+    val enablePureDownlink: Boolean = false,
+    val udpMode: String = "",
+    val conns: Int = 0,
+    val httpMask: SudokuHttpMaskConfig = SudokuHttpMaskConfig()
+)
+
+@Immutable
+data class EchOptions(
+    val enable: Boolean = false,
+    val config: String = "",
+    val queryServerName: String = ""
+)
+
+@Immutable
+data class NaiveOptions(
+    val protocol: String = "",
+    val udpOverTcp: Boolean = false,
+    val udpOverTcpVersion: Int = 0,
+    val insecureConcurrency: Int = 0,
+    val extraHeaders: String = "",
+    val idleTimeout: Int = 0,
+    val tunnelTimeout: Int = 0,
+    val ca: String = "",
+    val ech: EchOptions = EchOptions()
+)
+
+@Immutable
 data class ProxyNodeConfig(
     val name: String,
     val type: String = "vless",
@@ -173,6 +218,8 @@ data class ProxyNodeConfig(
     val obfsPassword: String = "",
     val plugin: String = "",
     val pluginOpts: Map<String, String> = linkedMapOf(),
+    val sudoku: SudokuOptions = SudokuOptions(),
+    val naive: NaiveOptions = NaiveOptions(),
     val delayMs: Int? = null,
     val testing: Boolean = false
 )

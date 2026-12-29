@@ -12,7 +12,6 @@ import com.epeius.app.data.model.PackageFilterMode
 import com.epeius.app.data.model.ProfileSettings
 import com.epeius.app.data.model.ProxyGroupConfig
 import com.epeius.app.data.model.ProxyMode
-import com.epeius.app.data.model.ProxyNodeConfig
 import com.epeius.app.data.model.SnifferSettings
 import com.epeius.app.data.model.TlsSettings
 import com.epeius.app.data.model.TunSettings
@@ -200,47 +199,7 @@ internal fun parseConfigModelJson(jsonStr: String, appearance: AppearanceSetting
 
     val cpArr = root.optJSONArray("customProxies") ?: JSONArray()
     val customProxies = List(cpArr.length()) { i ->
-        val o = cpArr.getJSONObject(i)
-        ProxyNodeConfig(
-            name = o.optString("name"),
-            type = o.optString("type", "vless"),
-            server = o.optString("server"),
-            port = o.optInt("port", 443),
-            udp = o.optBoolean("udp", true),
-            tfo = o.optBoolean("tfo", false),
-            uuid = o.optString("uuid"),
-            password = o.optString("password"),
-            cipher = o.optString("cipher", "aes-256-gcm"),
-            tls = o.optBoolean("tls", false),
-            sni = o.optString("sni"),
-            skipCertVerify = o.optBoolean("skipCertVerify", false),
-            network = o.optString("network", "tcp"),
-            flow = o.optString("flow"),
-            packetEncoding = o.optString("packetEncoding"),
-            username = o.optString("username"),
-            privateKey = o.optString("privateKey"),
-            publicKey = o.optString("publicKey"),
-            clientFingerprint = o.optString("clientFingerprint"),
-            alpn = o.optStringList("alpn"),
-            realityPublicKey = o.optString("realityPublicKey"),
-            realityShortId = o.optString("realityShortId"),
-            realitySupportX25519Mlkem768 = o.optBoolean("realitySupportX25519Mlkem768", false),
-            wsPath = o.optString("wsPath"),
-            wsHost = o.optString("wsHost"),
-            grpcServiceName = o.optString("grpcServiceName"),
-            h2Path = o.optString("h2Path"),
-            h2Host = o.optString("h2Host"),
-            xhttpPath = o.optString("xhttpPath"),
-            xhttpHost = o.optString("xhttpHost"),
-            xhttpMode = o.optString("xhttpMode"),
-            xhttpNoGrpcHeader = o.optBoolean("xhttpNoGrpcHeader", false),
-            xhttpPaddingBytes = o.optString("xhttpPaddingBytes"),
-            xhttpReuseSettings = RuntimeJsonCodec.parseXhttpReuseSettings(o.optJSONObject("xhttpReuseSettings")),
-            obfs = o.optString("obfs"),
-            obfsPassword = o.optString("obfsPassword"),
-            plugin = o.optString("plugin"),
-            pluginOpts = o.optStringMap("pluginOpts")
-        )
+        ProxyNodeJsonCodec.parseProxyNode(cpArr.getJSONObject(i))
     }
 
     val pgArr = root.optJSONArray("proxyGroups") ?: JSONArray()

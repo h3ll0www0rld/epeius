@@ -32,6 +32,12 @@ func readProxyNodeFromYaml(item *yaml.Node) ProxyNodeConfigJson {
 		ObfsPassword:      nodeStr(item, "obfs-password", ""),
 		Plugin:            nodeStr(item, "plugin", ""),
 		PluginOpts:        nodeOrderedStrMap(item, "plugin-opts"),
+		Sudoku:            SudokuOptionsJson{CustomTables: []string{}, HTTPMask: SudokuHTTPMaskJson{Enable: true}},
+	}
+	if strings.EqualFold(node.Type, "sudoku") {
+		node.Sudoku = readSudokuOpts(item)
+	} else if strings.EqualFold(node.Type, "naive") {
+		node.Naive = readNaiveOpts(item)
 	}
 	if ro := derefAlias(mapGet(item, "reality-opts")); ro != nil && ro.Kind == yaml.MappingNode {
 		node.RealityPublicKey = nodeStr(ro, "public-key", "")
@@ -260,6 +266,10 @@ func applyProxyNodeToYaml(entry *yaml.Node, p ProxyNodeConfigJson) {
 	case "wireguard":
 		mapSetStr(entry, "private-key", p.PrivateKey)
 		mapSetStr(entry, "public-key", p.PublicKey)
+	case "sudoku":
+		applySudokuOpts(entry, p.Sudoku)
+	case "naive":
+		applyNaiveOpts(entry, p)
 	default:
 		setOptStr(entry, "username", p.Username)
 		setOptStr(entry, "password", p.Password)

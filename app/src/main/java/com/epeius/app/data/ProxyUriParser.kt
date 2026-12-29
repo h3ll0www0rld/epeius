@@ -1,5 +1,6 @@
 package com.epeius.app.data
 
+import com.epeius.app.data.model.NaiveOptions
 import com.epeius.app.data.model.ProxyNodeConfig
 import java.net.URLDecoder
 import java.util.Base64
@@ -20,6 +21,9 @@ object ProxyUriParser {
                 lower.startsWith("vmess://") -> parseVmess(text)
                 lower.startsWith("ss://") -> parseShadowsocks(text)
                 lower.startsWith("socks5://") -> parseBasicProxy(text, "socks5")
+                lower.startsWith("naive+https://") -> parseNaive(text, "https")
+                lower.startsWith("naive+quic://") -> parseNaive(text, "quic")
+                lower.startsWith("naive+http://") -> parseNaive(text, "http")
                 lower.startsWith("http://") || lower.startsWith("https://") ->
                     parseBasicProxy(text, "http")
                 else -> null
@@ -263,6 +267,36 @@ object ProxyUriParser {
             if (key.isNotEmpty()) opts[key] = value
         }
         return normalizedName to opts
+    }
+
+    private fun parseNaive(text: String, schemeProtocol: String): ProxyNodeConfig? {
+        val u = parseGenericUri(text) ?: return null
+        val defaultPort = if (schemeProtocol == "http") 80 else 443
+        val port = u.port?.takeIf { it in 1..65535 } ?: defaultPort
+        val parts = u.userInfo.split(":", limit = 2)
+        val proto = u.params["protocol"]?.lowercase()?.takeIf { it in setOf("https", "quic", "http") }
+            ?: schemeProtocol
+        val uotRaw = u.params["udp-over-tcp"] ?: u.params["uot"]
+        val uot = uotRaw.equals("true", true) || uotRaw == "1"
+        val uotVer = u.params["udp-over-tcp-version"]?.toIntOrNull()?.takeIf { it == 1 || it == 2 } ?: 0
+        val extraHeaders = u.params["extra-headers"].orEmpty()
+        return ProxyNodeConfig(
+            name = u.fragment.ifBlank { u.host },
+            type = "naive",
+            server = u.host,
+            port = port,
+            udp = uot,
+            username = parts.getOrElse(0) { "" }.decodeUrl(),
+            password = parts.getOrElse(1) { "" }.decodeUrl(),
+            tls = proto != "http",
+            sni = if (proto != "http") (u.params["sni"] ?: u.params["peer"] ?: "") else "",
+            naive = NaiveOptions(
+                protocol = proto,
+                udpOverTcp = uot,
+                udpOverTcpVersion = uotVer,
+                extraHeaders = extraHeaders
+            )
+        )
     }
 
     private fun parseBasicProxy(text: String, type: String): ProxyNodeConfig? {

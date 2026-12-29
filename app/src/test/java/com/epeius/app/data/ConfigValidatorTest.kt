@@ -1,13 +1,17 @@
 package com.epeius.app.data
 
 import com.epeius.app.data.model.DnsSettings
+import com.epeius.app.data.model.EchOptions
 import com.epeius.app.data.model.MihomoSettingsState
+import com.epeius.app.data.model.NaiveOptions
 import com.epeius.app.data.model.ProxyGroupConfig
 import com.epeius.app.data.model.ProxyNodeConfig
 import com.epeius.app.data.model.ProxyProviderOverride
 import com.epeius.app.data.model.ProxyProviderUi
 import com.epeius.app.data.model.RuleProviderUi
 import com.epeius.app.data.model.RuleUi
+import com.epeius.app.data.model.SudokuHttpMaskConfig
+import com.epeius.app.data.model.SudokuOptions
 import com.epeius.app.ui.navigation.EpeiusRoutes
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -129,5 +133,61 @@ class ConfigValidatorTest {
         assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_RULE_PROVIDERS, "RpNode").isEmpty())
         assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_RULE_PROVIDERS, "RpBad").any { it.message.contains("下载代理") })
         assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_RULE_PROVIDERS, "RpFile").isEmpty())
+    }
+
+    @Test
+    fun validatesSudokuAndNaiveConstraints() {
+        val report = ConfigValidator.validate(
+            settings = MihomoSettingsState(),
+            customProxies = listOf(
+                ProxyNodeConfig(
+                    name = "SuNoKey",
+                    type = "sudoku",
+                    server = "su.example.com",
+                    port = 443,
+                    sudoku = SudokuOptions(key = "", paddingRate = "1.5")
+                ),
+                ProxyNodeConfig(
+                    name = "SuV2ForceNoTls",
+                    type = "sudoku",
+                    server = "su2.example.com",
+                    port = 443,
+                    sudoku = SudokuOptions(
+                        key = "k",
+                        serverKey = "sk",
+                        udpMode = "force",
+                        httpMask = SudokuHttpMaskConfig(enable = true, tls = false)
+                    )
+                ),
+                ProxyNodeConfig(
+                    name = "SuV2Ok",
+                    type = "sudoku",
+                    server = "su2.example.com",
+                    port = 443,
+                    sudoku = SudokuOptions(
+                        key = "k",
+                        serverKey = "sk",
+                        paddingRate = "0.2",
+                        udpMode = "force",
+                        httpMask = SudokuHttpMaskConfig(enable = true, tls = true)
+                    )
+                ),
+                ProxyNodeConfig(
+                    name = "NaiveHttpEch",
+                    type = "naive",
+                    server = "nv.example.com",
+                    port = 80,
+                    naive = NaiveOptions(protocol = "http", ech = EchOptions(enable = true))
+                )
+            ),
+            proxyProviders = emptyList(),
+            proxyGroups = emptyList(),
+            rules = emptyList(),
+            ruleProviders = emptyList()
+        )
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "SuNoKey").size == 2)
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "SuV2ForceNoTls").any { it.message.contains("TLS") })
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "SuV2Ok").isEmpty())
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "NaiveHttpEch").any { it.message.contains("ECH") })
     }
 }

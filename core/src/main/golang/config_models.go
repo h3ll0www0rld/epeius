@@ -209,6 +209,49 @@ type ProxyNodeConfigJson struct {
 	ObfsPassword              string                 `json:"obfsPassword"`
 	Plugin                    string                 `json:"plugin"`
 	PluginOpts                OrderedStringMap       `json:"pluginOpts"`
+	Sudoku                    SudokuOptionsJson      `json:"sudoku"`
+	Naive                     NaiveOptionsJson       `json:"naive"`
+}
+
+type SudokuHTTPMaskJson struct {
+	Enable   bool   `json:"enable"`
+	Mode     string `json:"mode"`
+	TLS      bool   `json:"tls"`
+	Host     string `json:"host"`
+	PathRoot string `json:"pathRoot"`
+}
+
+type SudokuOptionsJson struct {
+	Key                string             `json:"key"`
+	ServerKey          string             `json:"serverKey"`
+	AEADMethod         string             `json:"aeadMethod"`
+	PaddingRate        string             `json:"paddingRate"`
+	TableType          string             `json:"tableType"`
+	CustomTable        string             `json:"customTable"`
+	CustomTables       []string           `json:"customTables"`
+	Multiplex          string             `json:"multiplex"`
+	EnablePureDownlink bool               `json:"enablePureDownlink"`
+	UDPMode            string             `json:"udpMode"`
+	Conns              int                `json:"conns"`
+	HTTPMask           SudokuHTTPMaskJson `json:"httpMask"`
+}
+
+type EchOptionsJson struct {
+	Enable          bool   `json:"enable"`
+	Config          string `json:"config"`
+	QueryServerName string `json:"queryServerName"`
+}
+
+type NaiveOptionsJson struct {
+	Protocol            string         `json:"protocol"`
+	UDPOverTCP          bool           `json:"udpOverTcp"`
+	UDPOverTCPVersion   int            `json:"udpOverTcpVersion"`
+	InsecureConcurrency int            `json:"insecureConcurrency"`
+	ExtraHeaders        string         `json:"extraHeaders"`
+	IdleTimeout         int            `json:"idleTimeout"`
+	TunnelTimeout       int            `json:"tunnelTimeout"`
+	CA                  string         `json:"ca"`
+	ECH                 EchOptionsJson `json:"ech"`
 }
 
 type ProxyNameReplaceJson struct {

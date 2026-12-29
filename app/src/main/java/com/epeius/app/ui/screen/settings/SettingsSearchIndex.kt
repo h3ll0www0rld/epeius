@@ -57,7 +57,7 @@ val SettingsSearchIndex: List<SettingSearchEntry> = listOf(
     SettingSearchEntry("域名嗅探", "Mihomo", EpeiusRoutes.SETTINGS_SNIFFER, "sniffer http tls quic force-domain skip-domain"),
 
     // 代理与策略
-    SettingSearchEntry("代理节点", "Mihomo", EpeiusRoutes.SETTINGS_PROXIES, "proxies vless vmess trojan ss hysteria2 tuic wireguard xhttp reality xmux tfo packet-encoding"),
+    SettingSearchEntry("代理节点", "Mihomo", EpeiusRoutes.SETTINGS_PROXIES, "proxies vless vmess trojan ss hysteria2 tuic wireguard sudoku tsudoku naive ech xhttp reality xmux tfo packet-encoding"),
     SettingSearchEntry("代理集合", "Mihomo", EpeiusRoutes.SETTINGS_PROXY_PROVIDERS, "proxy-providers 订阅源 健康检查 覆写 override proxy-name dialer-proxy proxy detour 下载代理"),
     SettingSearchEntry("策略组", "Mihomo", EpeiusRoutes.SETTINGS_PROXY_GROUPS, "proxy-groups select url-test fallback load-balance"),
 
