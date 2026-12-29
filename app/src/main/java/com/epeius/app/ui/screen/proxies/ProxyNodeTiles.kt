@@ -77,10 +77,27 @@ internal fun ProxyNodeTile(
     selected: Boolean,
     onClick: () -> Unit,
     onDelayClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectable: Boolean = true
 ) {
     val haptics = LocalHapticFeedback.current
     val style = rememberNodeTileStyle(selected)
+    val clickModifier = if (selectable) {
+        Modifier.combinedClickable(
+            onClick = onClick,
+            onClickLabel = "选择节点",
+            onLongClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onDelayClick()
+            },
+            onLongClickLabel = "测试延迟"
+        )
+    } else {
+        Modifier.clickable(
+            onClick = onClick,
+            onClickLabel = "测试延迟"
+        )
+    }
 
     Surface(
         shape = RoundedCornerShape(style.cornerRadius),
@@ -90,15 +107,7 @@ internal fun ProxyNodeTile(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(
-                    onClick = onClick,
-                    onClickLabel = "选择节点",
-                    onLongClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onDelayClick()
-                    },
-                    onLongClickLabel = "测试延迟"
-                )
+                .then(clickModifier)
                 .padding(12.dp)
         ) {
             Row(
@@ -146,15 +155,34 @@ internal fun ProxyNodeTile(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ProxyNodeSingleRowTile(
     node: ProxyNodeUi,
     selected: Boolean,
     onClick: () -> Unit,
     onDelayClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectable: Boolean = true
 ) {
+    val haptics = LocalHapticFeedback.current
     val style = rememberNodeTileStyle(selected)
+    val clickModifier = if (selectable) {
+        Modifier.combinedClickable(
+            onClick = onClick,
+            onClickLabel = "选择节点",
+            onLongClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onDelayClick()
+            },
+            onLongClickLabel = "测试延迟"
+        )
+    } else {
+        Modifier.clickable(
+            onClick = onClick,
+            onClickLabel = "测试延迟"
+        )
+    }
 
     Surface(
         shape = RoundedCornerShape(style.cornerRadius),
@@ -168,7 +196,7 @@ internal fun ProxyNodeSingleRowTile(
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .clickable(onClick = onClick)
+                    .then(clickModifier)
                     .padding(start = 14.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

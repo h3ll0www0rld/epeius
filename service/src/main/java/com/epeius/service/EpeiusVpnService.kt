@@ -102,6 +102,17 @@ class EpeiusVpnService : VpnService() {
         closeActivePfd()
     }
 
+    private fun collectPhysicalNetworkSnapshot(
+        cm: ConnectivityManager
+    ): List<Pair<Network, PhysicalNetworkScore>> {
+        @Suppress("DEPRECATION")
+        return cm.allNetworks.mapNotNull { net ->
+            val caps = runCatching { cm.getNetworkCapabilities(net) }.getOrNull()
+            if (!PhysicalNetworkScore.isUsablePhysical(caps)) return@mapNotNull null
+            net to PhysicalNetworkScore.fromCapabilities(caps)
+        }
+    }
+
     private fun registerPhysicalNetworkCallback() {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         connectivityManager = cm
@@ -137,7 +148,7 @@ class EpeiusVpnService : VpnService() {
 
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
                 if (physicalNetworks.currentPrimary() == network) {
-                    CoreHost.updateSystemDnsFromLinkProperties(linkProperties)
+                    CoreHost.updateSystemDnsFromLinkPropertiesAsync(linkProperties)
                 }
             }
 
@@ -146,7 +157,13 @@ class EpeiusVpnService : VpnService() {
             }
         }
         networkCallback = cb
+        physicalNetworks.seedInitialSnapshot(collectPhysicalNetworkSnapshot(cm))
         runCatching { cm.registerNetworkCallback(request, cb) }
+        val liveSet = collectPhysicalNetworkSnapshot(cm).mapTo(HashSet()) { it.first }
+        val reconciled = physicalNetworks.pruneUnconfirmedMissing(liveSet)
+        if (reconciled.primaryChanged) {
+            applyUnderlyingNetwork(reconciled.current)
+        }
     }
 
     private fun applyUnderlyingNetwork(network: Network?) {
@@ -163,11 +180,11 @@ class EpeiusVpnService : VpnService() {
         applyUnderlyingNetwork(transition.current)
         val current = transition.current
         if (current != null) {
-            val updated = CoreHost.updateSystemDnsFromLinkProperties(
+            val updated = CoreHost.updateSystemDnsFromLinkPropertiesAsync(
                 runCatching { cm.getLinkProperties(current) }.getOrNull()
             )
             if (!updated) {
-                CoreHost.syncSystemDnsFromConnectivity(this)
+                CoreHost.syncSystemDnsFromConnectivityAsync(this)
             }
         }
         if (transition.shouldNotifyCore) {

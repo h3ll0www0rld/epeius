@@ -59,25 +59,62 @@ internal data class NetworkSelectionChange<T : Any>(
 internal class PhysicalNetworkTracker<T : Any> {
     private val lock = Any()
     private val networks = LinkedHashMap<T, PhysicalNetworkScore>()
+    private val confirmedByCallback = HashSet<T>()
     private var primary: T? = null
     private var hasHadPrimary: Boolean = false
 
     fun currentPrimary(): T? = synchronized(lock) { primary }
 
+    fun seedInitialSnapshot(entries: Iterable<Pair<T, PhysicalNetworkScore>>): T? =
+        synchronized(lock) {
+            networks.clear()
+            confirmedByCallback.clear()
+            for ((net, score) in entries) {
+                networks[net] = score
+            }
+            primary = selectBestLocked(null)
+            hasHadPrimary = primary != null
+            primary
+        }
+
+    fun pruneUnconfirmedMissing(currentlyLive: Set<T>): NetworkSelectionChange<T> =
+        synchronized(lock) {
+            val it = networks.keys.iterator()
+            while (it.hasNext()) {
+                val net = it.next()
+                if (net !in confirmedByCallback && net !in currentlyLive) {
+                    it.remove()
+                }
+            }
+            val prev = primary
+            val next = selectBestLocked(prev)
+            primary = next
+            if (next != null) hasHadPrimary = true
+            NetworkSelectionChange(
+                previous = prev,
+                current = next,
+                primaryChanged = prev != next,
+                shouldNotifyCore = false
+            )
+        }
+
     fun onAvailableOrUpdated(network: T, score: PhysicalNetworkScore): NetworkSelectionChange<T> =
         synchronized(lock) {
             networks[network] = score
+            confirmedByCallback.add(network)
             recomputeLocked()
         }
 
     fun onLost(network: T): NetworkSelectionChange<T> =
         synchronized(lock) {
             networks.remove(network)
+            confirmedByCallback.remove(network)
             recomputeLocked()
         }
 
     fun clear() = synchronized(lock) {
         networks.clear()
+        confirmedByCallback.clear()
         primary = null
         hasHadPrimary = false
     }

@@ -145,6 +145,7 @@ internal fun ProxyGroupsList(
                             rowNodes = rowNodes,
                             selectedName = group.selected,
                             singleColumn = singleColumn,
+                            selectable = true,
                             onNodeClick = { node -> onSelectNode(group.name, node.name) },
                             onNodeDelayClick = { node -> onTestNodeDelay(group.name, node.name) }
                         )
@@ -226,6 +227,7 @@ internal fun ProxyProvidersList(
                             rowNodes = rowNodes,
                             selectedName = null,
                             singleColumn = singleColumn,
+                            selectable = false,
                             onNodeClick = { node -> onTestNodeDelay(p.name, node.name) },
                             onNodeDelayClick = { node -> onTestNodeDelay(p.name, node.name) }
                         )
@@ -245,6 +247,7 @@ private fun NodeRowContainer(
     rowNodes: List<ProxyNodeUi>,
     selectedName: String?,
     singleColumn: Boolean,
+    selectable: Boolean,
     onNodeClick: (ProxyNodeUi) -> Unit,
     onNodeDelayClick: (ProxyNodeUi) -> Unit
 ) {
@@ -255,7 +258,8 @@ private fun NodeRowContainer(
             selected = selectedName != null && node.name == selectedName,
             onClick = { onNodeClick(node) },
             onDelayClick = { onNodeDelayClick(node) },
-            modifier = Modifier.padding(top = 8.dp)
+            modifier = Modifier.padding(top = 8.dp),
+            selectable = selectable
         )
     } else {
         Row(
@@ -270,7 +274,8 @@ private fun NodeRowContainer(
                     selected = selectedName != null && node.name == selectedName,
                     onClick = { onNodeClick(node) },
                     onDelayClick = { onNodeDelayClick(node) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    selectable = selectable
                 )
             }
             if (rowNodes.size == 1) {

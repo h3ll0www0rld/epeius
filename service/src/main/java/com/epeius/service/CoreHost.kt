@@ -9,6 +9,8 @@ import com.epeius.core.MihomoBridge
 import org.json.JSONObject
 import java.io.File
 import java.net.InetSocketAddress
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 object CoreHost {
@@ -22,6 +24,10 @@ object CoreHost {
     private val vpnServiceRef = AtomicReference<EpeiusVpnService?>(null)
     private val uidPackageCache = LruCache<Int, String>(256)
     private val tunnelLock = Any()
+    private val networkSyncExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "epeius-net-sync").apply { isDaemon = true }
+    }
+    private val networkChangedPending = AtomicBoolean(false)
 
     @Volatile
     var isTunnelRunning: Boolean = false
@@ -94,14 +100,31 @@ object CoreHost {
         return true
     }
 
+    fun updateSystemDnsFromLinkPropertiesAsync(lp: LinkProperties?): Boolean {
+        val csv = SystemDnsSync.formatDnsServersCsv(lp)
+        if (csv.isEmpty()) return false
+        networkSyncExecutor.execute { updateSystemDns(csv) }
+        return true
+    }
+
     fun syncSystemDnsFromConnectivity(context: Context) {
         val csv = SystemDnsSync.resolveActiveDnsCsv(context)
         if (csv.isNotEmpty()) updateSystemDns(csv)
     }
 
+    fun syncSystemDnsFromConnectivityAsync(context: Context) {
+        val appCtx = context.applicationContext
+        networkSyncExecutor.execute { syncSystemDnsFromConnectivity(appCtx) }
+    }
+
     fun notifyNetworkChanged() {
         if (!initialized || !isTunnelRunning) return
-        runCatching { MihomoBridge.nativeNotifyNetworkChanged() }
+        if (!networkChangedPending.compareAndSet(false, true)) return
+        networkSyncExecutor.execute {
+            networkChangedPending.set(false)
+            if (!initialized || !isTunnelRunning) return@execute
+            runCatching { MihomoBridge.nativeNotifyNetworkChanged() }
+        }
     }
 
     fun getConfigFile(context: Context): File = File(context.filesDir, "config.yaml")

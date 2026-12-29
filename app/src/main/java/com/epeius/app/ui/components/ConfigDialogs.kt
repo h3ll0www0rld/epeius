@@ -17,7 +17,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -41,6 +40,24 @@ fun TextValueDialog(
     isNumber: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
+) = TextValueDialogImpl(title, initialValue, isNumber, singleLine = true, onDismiss, onConfirm)
+
+@Composable
+fun MultilineTextValueDialog(
+    title: String,
+    initialValue: String,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) = TextValueDialogImpl(title, initialValue, isNumber = false, singleLine = false, onDismiss, onConfirm)
+
+@Composable
+private fun TextValueDialogImpl(
+    title: String,
+    initialValue: String,
+    isNumber: Boolean,
+    singleLine: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
 ) {
     var value by remember(initialValue) { mutableStateOf(initialValue) }
     AlertDialog(
@@ -50,7 +67,8 @@ fun TextValueDialog(
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it },
-                singleLine = true,
+                singleLine = singleLine,
+                maxLines = if (singleLine) 1 else 6,
                 textStyle = TabularTextStyle,
                 keyboardOptions = if (isNumber) {
                     KeyboardOptions(keyboardType = KeyboardType.Number)
@@ -195,16 +213,16 @@ fun EditorSaveDeleteActions(
     onDelete: (() -> Unit)? = null
 ) {
     if (onDelete != null) {
-        IconButton(onClick = onDelete) {
+        TooltipIconButton(tooltip = "删除", onClick = onDelete) {
             Icon(
                 imageVector = Icons.Rounded.Delete,
-                contentDescription = null,
+                contentDescription = "删除",
                 tint = MaterialTheme.colorScheme.error
             )
         }
     }
-    IconButton(enabled = canSave, onClick = onSave) {
-        Icon(Icons.Rounded.Save, contentDescription = null)
+    TooltipIconButton(tooltip = "保存", enabled = canSave, onClick = onSave) {
+        Icon(Icons.Rounded.Save, contentDescription = "保存")
     }
 }
 

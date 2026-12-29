@@ -157,4 +157,55 @@ class PhysicalNetworkTrackerTest {
         assertTrue(next.primaryChanged)
         assertFalse(next.shouldNotifyCore)
     }
+
+    @Test
+    fun seededDualNetworkColdStartIgnoresCallbackArrivalOrder() {
+        val tracker = PhysicalNetworkTracker<String>()
+        val cellScore = score(transportRank = PhysicalNetworkScore.TRANSPORT_CELLULAR)
+        val wifiScore = score(transportRank = PhysicalNetworkScore.TRANSPORT_WIFI)
+
+        val initial = tracker.seedInitialSnapshot(listOf("cellular" to cellScore, "wifi" to wifiScore))
+        assertEquals("wifi", initial)
+        assertEquals("wifi", tracker.currentPrimary())
+
+        val cellCb = tracker.onAvailableOrUpdated("cellular", cellScore)
+        assertFalse(cellCb.primaryChanged)
+        assertFalse(cellCb.shouldNotifyCore)
+
+        val wifiCb = tracker.onAvailableOrUpdated("wifi", wifiScore)
+        assertFalse(wifiCb.primaryChanged)
+        assertFalse(wifiCb.shouldNotifyCore)
+        assertEquals("wifi", tracker.currentPrimary())
+    }
+
+    @Test
+    fun pruneUnconfirmedMissingDropsGhostSeededNetworkWithoutNotifyingCore() {
+        val tracker = PhysicalNetworkTracker<String>()
+        val cellScore = score(transportRank = PhysicalNetworkScore.TRANSPORT_CELLULAR)
+        val wifiScore = score(transportRank = PhysicalNetworkScore.TRANSPORT_WIFI)
+
+        tracker.seedInitialSnapshot(listOf("wifi" to wifiScore, "cellular" to cellScore))
+        val reconciled = tracker.pruneUnconfirmedMissing(setOf("cellular"))
+        assertTrue(reconciled.primaryChanged)
+        assertEquals("wifi", reconciled.previous)
+        assertEquals("cellular", reconciled.current)
+        assertFalse(reconciled.shouldNotifyCore)
+        assertEquals("cellular", tracker.currentPrimary())
+    }
+
+    @Test
+    fun pruneUnconfirmedMissingKeepsCallbackConfirmedNetwork() {
+        val tracker = PhysicalNetworkTracker<String>()
+        val cellScore = score(transportRank = PhysicalNetworkScore.TRANSPORT_CELLULAR)
+        val wifiScore = score(transportRank = PhysicalNetworkScore.TRANSPORT_WIFI)
+
+        tracker.seedInitialSnapshot(listOf("cellular" to cellScore))
+        tracker.onAvailableOrUpdated("wifi", wifiScore)
+
+        val reconciled = tracker.pruneUnconfirmedMissing(setOf("cellular"))
+        assertFalse(reconciled.primaryChanged)
+        assertEquals("wifi", reconciled.current)
+        assertFalse(reconciled.shouldNotifyCore)
+        assertEquals("wifi", tracker.currentPrimary())
+    }
 }

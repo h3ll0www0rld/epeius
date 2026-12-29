@@ -5,13 +5,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Hub
@@ -21,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
@@ -121,7 +126,10 @@ fun EpeiusApp(viewModel: EpeiusViewModel) {
             ) {
                 if (showTopLevelNav) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        windowInsets = NavigationRailDefaults.windowInsets.union(
+                            WindowInsets.displayCutout.only(WindowInsetsSides.Start)
+                        )
                     ) {
                         TopDestinations.forEach { dest ->
                             NavigationRailItem(
@@ -133,12 +141,14 @@ fun EpeiusApp(viewModel: EpeiusViewModel) {
                         }
                     }
                 }
+                val cutoutSides = if (showTopLevelNav) WindowInsetsSides.End else WindowInsetsSides.Horizontal
+                val contentInsets = WindowInsets.navigationBars.union(WindowInsets.displayCutout.only(cutoutSides))
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .navigationBarsPadding()
-                        .consumeWindowInsets(WindowInsets.navigationBars),
+                        .windowInsetsPadding(contentInsets)
+                        .consumeWindowInsets(contentInsets),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     Box(
