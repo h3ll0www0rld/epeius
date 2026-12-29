@@ -30,7 +30,6 @@ func TestSudokuV1LegacyReadAndRoundTrip(t *testing.T) {
     http-mask-host: cdn.example.com
     path-root: aabbcc
     http-mask-multiplex: auto
-    enable-pure-downlink: true
     dialer-proxy: RELAY
 `
 	if err := os.WriteFile(cfgPath, []byte(initial), 0o600); err != nil {
@@ -70,6 +69,7 @@ func TestSudokuV1LegacyReadAndRoundTrip(t *testing.T) {
 		"padding-rate: 0.4",
 		"table-type: prefer_entropy",
 		"multiplex: on",
+		"enable-pure-downlink: false",
 		"httpmask:",
 		"mode: poll",
 		"path-root: xyz",
@@ -81,11 +81,35 @@ func TestSudokuV1LegacyReadAndRoundTrip(t *testing.T) {
 	}
 	for _, gone := range []string{
 		"http-mask:", "http-mask-mode:", "http-mask-tls:", "http-mask-host:",
-		"http-mask-multiplex:", "server-key:", "udp-mode:", "conns:", "enable-pure-downlink:",
+		"http-mask-multiplex:", "server-key:", "udp-mode:", "conns:",
 	} {
 		if strings.Contains(out, gone) {
 			t.Fatalf("expected %q removed in:\n%s", gone, out)
 		}
+	}
+	mFalse, err := ReadConfigModel(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mFalse.CustomProxies[0].Sudoku.EnablePureDownlink {
+		t.Fatalf("expected enable-pure-downlink=false round-trip, got true")
+	}
+
+	// Setting enablePureDownlink=true removes explicit key; reading back defaults to true.
+	updateTrue := strings.Replace(update, `"enablePureDownlink":false`, `"enablePureDownlink":true`, 1)
+	if err := UpsertProxy(cfgPath, "SU-V1", updateTrue); err != nil {
+		t.Fatal(err)
+	}
+	rawTrue, _ := os.ReadFile(cfgPath)
+	if strings.Contains(string(rawTrue), "enable-pure-downlink:") {
+		t.Fatalf("expected enable-pure-downlink omitted when true:\n%s", string(rawTrue))
+	}
+	mTrue, err := ReadConfigModel(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mTrue.CustomProxies[0].Sudoku.EnablePureDownlink {
+		t.Fatalf("expected omitted enable-pure-downlink to read back as true")
 	}
 }
 

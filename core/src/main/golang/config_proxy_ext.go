@@ -24,7 +24,7 @@ func readSudokuOpts(item *yaml.Node) SudokuOptionsJson {
 		CustomTable:        nodeStr(item, "custom-table", ""),
 		CustomTables:       nodeStrList(item, "custom-tables", []string{}),
 		Multiplex:          multiplex,
-		EnablePureDownlink: nodeBool(item, "enable-pure-downlink", false),
+		EnablePureDownlink: nodeBool(item, "enable-pure-downlink", true),
 		UDPMode:            nodeStr(item, "udp-mode", ""),
 		Conns:              nodeInt(item, "conns", 0),
 	}
@@ -133,8 +133,8 @@ func applySudokuOpts(entry *yaml.Node, s SudokuOptionsJson) {
 		mapDelete(entry, "custom-tables")
 	}
 	setOptStr(entry, "multiplex", strings.TrimSpace(s.Multiplex))
-	if s.EnablePureDownlink {
-		mapSetBool(entry, "enable-pure-downlink", true)
+	if !s.EnablePureDownlink {
+		mapSetBool(entry, "enable-pure-downlink", false)
 	} else {
 		mapDelete(entry, "enable-pure-downlink")
 	}
@@ -176,13 +176,7 @@ func readNaiveOpts(item *yaml.Node) NaiveOptionsJson {
 		TunnelTimeout:       nodeInt(item, "tunnel-timeout", 0),
 		CA:                  nodeStr(item, "ca", ""),
 	}
-	if ech := derefAlias(mapGet(item, "ech-opts")); ech != nil && ech.Kind == yaml.MappingNode {
-		n.ECH = EchOptionsJson{
-			Enable:          nodeBool(ech, "enable", false),
-			Config:          nodeStr(ech, "config", ""),
-			QueryServerName: nodeStr(ech, "query-server-name", ""),
-		}
-	}
+	n.ECH = readEchOpts(item)
 	return n
 }
 
@@ -226,15 +220,5 @@ func applyNaiveOpts(entry *yaml.Node, p ProxyNodeConfigJson) {
 	}
 	setOptStr(entry, "sni", p.SNI)
 	setOptStr(entry, "ca", p.Naive.CA)
-	if p.Naive.ECH.Enable {
-		ech := mapEnsureSubmap(entry, "ech-opts")
-		mapSetBool(ech, "enable", true)
-		setOptStr(ech, "config", strings.TrimSpace(p.Naive.ECH.Config))
-		setOptStr(ech, "query-server-name", strings.TrimSpace(p.Naive.ECH.QueryServerName))
-	} else if ech := derefAlias(mapGet(entry, "ech-opts")); ech != nil {
-		mapDelete(ech, "enable")
-		mapDelete(ech, "config")
-		mapDelete(ech, "query-server-name")
-		pruneEmptySubmap(entry, "ech-opts")
-	}
+	applyEchOpts(entry, p.Naive.ECH)
 }

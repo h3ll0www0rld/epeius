@@ -1,6 +1,5 @@
 package com.epeius.app.data
 
-import com.epeius.app.data.model.EchOptions
 import com.epeius.app.data.model.NaiveOptions
 import com.epeius.app.data.model.ProxyNodeConfig
 import com.epeius.app.data.model.SudokuHttpMaskConfig
@@ -51,6 +50,13 @@ internal object ProxyNodeJsonCodec {
         put("pluginOpts", JSONObject(p.pluginOpts))
         put("sudoku", sudokuToJson(p.sudoku))
         put("naive", naiveToJson(p.naive))
+        put("anytls", ProxyNodeExtJsonCodec.anyTlsToJson(p.anytls))
+        put("mieru", ProxyNodeExtJsonCodec.mieruToJson(p.mieru))
+        put("snell", ProxyNodeExtJsonCodec.snellToJson(p.snell))
+        put("ssh", ProxyNodeExtJsonCodec.sshToJson(p.ssh))
+        put("shadowquic", ProxyNodeExtJsonCodec.shadowQuicToJson(p.shadowQuic))
+        put("trusttunnel", ProxyNodeExtJsonCodec.trustTunnelToJson(p.trustTunnel))
+        put("masque", ProxyNodeExtJsonCodec.masqueToJson(p.masque))
     }
 
     fun parseProxyNode(o: JSONObject): ProxyNodeConfig = ProxyNodeConfig(
@@ -93,7 +99,14 @@ internal object ProxyNodeJsonCodec {
         plugin = o.optString("plugin"),
         pluginOpts = o.optStringMap("pluginOpts"),
         sudoku = parseSudokuOptions(o.optJSONObject("sudoku")),
-        naive = parseNaiveOptions(o.optJSONObject("naive"))
+        naive = parseNaiveOptions(o.optJSONObject("naive")),
+        anytls = ProxyNodeExtJsonCodec.parseAnyTls(o.optJSONObject("anytls")),
+        mieru = ProxyNodeExtJsonCodec.parseMieru(o.optJSONObject("mieru")),
+        snell = ProxyNodeExtJsonCodec.parseSnell(o.optJSONObject("snell")),
+        ssh = ProxyNodeExtJsonCodec.parseSsh(o.optJSONObject("ssh")),
+        shadowQuic = ProxyNodeExtJsonCodec.parseShadowQuic(o.optJSONObject("shadowquic")),
+        trustTunnel = ProxyNodeExtJsonCodec.parseTrustTunnel(o.optJSONObject("trusttunnel")),
+        masque = ProxyNodeExtJsonCodec.parseMasque(o.optJSONObject("masque"))
     )
 
     private fun xhttpReuseToJson(rs: XhttpReuseSettings): JSONObject = JSONObject().apply {
@@ -148,7 +161,7 @@ internal object ProxyNodeJsonCodec {
             customTable = o.optString("customTable"),
             customTables = o.optStringList("customTables"),
             multiplex = o.optString("multiplex"),
-            enablePureDownlink = o.optBoolean("enablePureDownlink", false),
+            enablePureDownlink = o.optBoolean("enablePureDownlink", true),
             udpMode = o.optString("udpMode"),
             conns = o.optInt("conns", 0),
             httpMask = if (hm == null) SudokuHttpMaskConfig() else SudokuHttpMaskConfig(
@@ -170,16 +183,11 @@ internal object ProxyNodeJsonCodec {
         put("idleTimeout", n.idleTimeout)
         put("tunnelTimeout", n.tunnelTimeout)
         put("ca", n.ca)
-        put("ech", JSONObject().apply {
-            put("enable", n.ech.enable)
-            put("config", n.ech.config)
-            put("queryServerName", n.ech.queryServerName)
-        })
+        put("ech", ProxyNodeExtJsonCodec.echToJson(n.ech))
     }
 
     private fun parseNaiveOptions(o: JSONObject?): NaiveOptions {
         if (o == null) return NaiveOptions()
-        val ech = o.optJSONObject("ech")
         return NaiveOptions(
             protocol = o.optString("protocol"),
             udpOverTcp = o.optBoolean("udpOverTcp", false),
@@ -189,11 +197,7 @@ internal object ProxyNodeJsonCodec {
             idleTimeout = o.optInt("idleTimeout", 0),
             tunnelTimeout = o.optInt("tunnelTimeout", 0),
             ca = o.optString("ca"),
-            ech = if (ech == null) EchOptions() else EchOptions(
-                enable = ech.optBoolean("enable", false),
-                config = ech.optString("config"),
-                queryServerName = ech.optString("queryServerName")
-            )
+            ech = ProxyNodeExtJsonCodec.parseEch(o.optJSONObject("ech"))
         )
     }
 }

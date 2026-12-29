@@ -157,7 +157,7 @@ fun GeneralConfigScreen(
             viewModel.updateSettings { it.copy(general = it.general.copy(findProcessMode = v)) }
         }
         "global-client-fingerprint" -> {
-            val opts = listOf("", "chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "none")
+            val opts = listOf("", "chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized", "none")
             val labels = opts.map { if (it.isEmpty()) "默认" else it }
             val currentLabel = g.globalClientFingerprint.ifEmpty { "默认" }
             SingleChoiceDialog("全局指纹", labels, currentLabel, { activeChoice = null }) { v ->

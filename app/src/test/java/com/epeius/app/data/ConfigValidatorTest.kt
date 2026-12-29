@@ -2,6 +2,7 @@ package com.epeius.app.data
 
 import com.epeius.app.data.model.DnsSettings
 import com.epeius.app.data.model.EchOptions
+import com.epeius.app.data.model.MieruOptions
 import com.epeius.app.data.model.MihomoSettingsState
 import com.epeius.app.data.model.NaiveOptions
 import com.epeius.app.data.model.ProxyGroupConfig
@@ -10,8 +11,10 @@ import com.epeius.app.data.model.ProxyProviderOverride
 import com.epeius.app.data.model.ProxyProviderUi
 import com.epeius.app.data.model.RuleProviderUi
 import com.epeius.app.data.model.RuleUi
+import com.epeius.app.data.model.SnellOptions
 import com.epeius.app.data.model.SudokuHttpMaskConfig
 import com.epeius.app.data.model.SudokuOptions
+import com.epeius.app.data.model.TrustTunnelOptions
 import com.epeius.app.ui.navigation.EpeiusRoutes
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -189,5 +192,60 @@ class ConfigValidatorTest {
         assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "SuV2ForceNoTls").any { it.message.contains("TLS") })
         assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "SuV2Ok").isEmpty())
         assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "NaiveHttpEch").any { it.message.contains("ECH") })
+    }
+
+    @Test
+    fun validatesExtendedProtocolConstraints() {
+        val report = ConfigValidator.validate(
+            settings = MihomoSettingsState(),
+            customProxies = listOf(
+                ProxyNodeConfig(
+                    name = "MieruRangeOk",
+                    type = "mieru",
+                    server = "m.example.com",
+                    port = 0,
+                    username = "u",
+                    password = "p",
+                    mieru = MieruOptions(portRange = "2090-2099")
+                ),
+                ProxyNodeConfig(
+                    name = "SnellV2Bad",
+                    type = "snell",
+                    server = "s.example.com",
+                    port = 443,
+                    udp = true,
+                    snell = SnellOptions(psk = "k", version = 2, mode = "unshaped")
+                ),
+                ProxyNodeConfig(
+                    name = "SnellV6BadObfs",
+                    type = "snell",
+                    server = "s.example.com",
+                    port = 443,
+                    snell = SnellOptions(psk = "k", version = 6, obfsMode = "tls")
+                ),
+                ProxyNodeConfig(
+                    name = "TtConflict",
+                    type = "trusttunnel",
+                    server = "t.example.com",
+                    port = 443,
+                    trustTunnel = TrustTunnelOptions(maxConnections = 4, maxStreams = 8)
+                ),
+                ProxyNodeConfig(
+                    name = "MasqueNoKey",
+                    type = "masque",
+                    server = "m.example.com",
+                    port = 443
+                )
+            ),
+            proxyProviders = emptyList(),
+            proxyGroups = emptyList(),
+            rules = emptyList(),
+            ruleProviders = emptyList()
+        )
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "MieruRangeOk").isEmpty())
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "SnellV2Bad").size == 2)
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "SnellV6BadObfs").any { it.message.contains("tls") })
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "TtConflict").any { it.message.contains("max-streams") })
+        assertTrue(report.issuesForItem(EpeiusRoutes.SETTINGS_PROXIES, "MasqueNoKey").any { it.message.contains("公私钥") })
     }
 }

@@ -15,9 +15,11 @@ internal val LoadBalanceStrategies = listOf("consistent-hashing", "round-robin",
 internal val LoadBalanceHashKeys = listOf("", "in-user")
 internal val BuiltinPolicies = listOf("DIRECT", "REJECT", "REJECT-DROP", "PASS", "COMPATIBLE")
 internal val ProxyProtocolTypes = listOf(
-    "ss", "ssr", "vmess", "vless", "trojan", "hysteria", "hysteria2",
+    "shadowsocks", "shadowsocksr", "vmess", "vless", "trojan", "hysteria", "hysteria2",
     "tuic", "wireguard", "socks5", "http", "snell", "anytls", "mieru",
-    "sudoku", "naive", "ssh", "direct", "reject"
+    "sudoku", "naive", "masque", "trusttunnel", "shadowquic", "ssh",
+    "openvpn", "tailscale", "zerotier", "easytier", "gostrelay",
+    "direct", "reject", "rejectdrop", "pass", "dns"
 )
 
 @Composable
@@ -73,7 +75,13 @@ internal fun ProxyGroupEditorDialogs(
         }
         "exclude-type" -> {
             val currentTypes = remember(draft.excludeType) {
-                draft.excludeType.split('|').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+                draft.excludeType.split('|').map {
+                    when (val t = it.trim().lowercase()) {
+                        "ss" -> "shadowsocks"
+                        "ssr" -> "shadowsocksr"
+                        else -> t
+                    }
+                }.filter { it.isNotEmpty() }.distinct()
             }
             MultiEntityPickerSheet(
                 title = "排除类型",

@@ -8,7 +8,9 @@ import com.epeius.app.ui.components.StringListEditorDialog
 import com.epeius.app.ui.components.TextValueDialog
 
 internal val SupportedProtocols = listOf(
-    "vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard", "sudoku", "naive", "socks5", "http"
+    "vless", "vmess", "trojan", "ss", "hysteria2", "tuic", "wireguard",
+    "sudoku", "naive", "anytls", "mieru", "snell", "ssh",
+    "shadowquic", "trusttunnel", "masque", "socks5", "http"
 )
 
 private val CipherOptions = listOf(

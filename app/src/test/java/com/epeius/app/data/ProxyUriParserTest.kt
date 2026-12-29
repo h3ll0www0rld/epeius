@@ -204,5 +204,10 @@ class ProxyUriParserTest {
         assertEquals("http", httpNode.naive.protocol)
         assertEquals(80, httpNode.port)
         assertEquals("", httpNode.sni)
+
+        val overrideHttp = ProxyUriParser.parse("naive+https://u:p@h.example.com?protocol=http#NV-OVR")!!
+        assertEquals("http", overrideHttp.naive.protocol)
+        assertEquals(80, overrideHttp.port)
+        assertEquals("", overrideHttp.sni)
     }
 }

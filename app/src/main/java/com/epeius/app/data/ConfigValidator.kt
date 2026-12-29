@@ -54,7 +54,8 @@ object ConfigValidator {
             if (p.server.isBlank()) {
                 issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」缺少服务器地址"))
             }
-            if (p.port !in 1..65535) {
+            val isMieruPortRange = p.type == "mieru" && p.mieru.portRange.isNotBlank()
+            if (!isMieruPortRange && p.port !in 1..65535) {
                 issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」端口无效 (${p.port})"))
             }
             if (p.type == "sudoku") {
@@ -74,6 +75,38 @@ object ConfigValidator {
             }
             if (p.type == "naive" && p.naive.protocol.equals("http", ignoreCase = true) && p.naive.ech.enable) {
                 issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」Naive 的 http 协议不支持 ECH"))
+            }
+            if (p.type == "anytls" && p.password.isBlank()) {
+                issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」缺少密码"))
+            }
+            if (p.type == "mieru" && (p.username.isBlank() || p.password.isBlank())) {
+                issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」缺少用户名或密码"))
+            }
+            if (p.type == "snell") {
+                val sn = p.snell
+                if (sn.psk.isBlank()) {
+                    issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」缺少 PSK"))
+                }
+                if (sn.version in 1..2 && p.udp) {
+                    issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」Snell v${sn.version} 不支持 UDP"))
+                }
+                if (sn.version == 6 && sn.obfsMode.lowercase() in setOf("http", "tls")) {
+                    issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」Snell v6 不支持 ${sn.obfsMode} 混淆"))
+                }
+                if (sn.version != 6 && (sn.mode.isNotBlank() || sn.userKey.isNotBlank())) {
+                    issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」Snell 的 mode/userkey 仅支持 v6"))
+                }
+            }
+            if (p.type == "ssh" && p.username.isBlank()) {
+                issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」缺少用户名"))
+            }
+            if (p.type == "masque" && (p.privateKey.isBlank() || p.publicKey.isBlank())) {
+                issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」缺少公私钥"))
+            }
+            if (p.type == "trusttunnel" && p.trustTunnel.maxStreams > 0 &&
+                (p.trustTunnel.maxConnections > 0 || p.trustTunnel.minStreams > 0)
+            ) {
+                issues.add(ConfigIssue(EpeiusRoutes.SETTINGS_PROXIES, p.name, "代理节点「${p.name}」max-streams 与 max-connections/min-streams 互斥"))
             }
         }
 

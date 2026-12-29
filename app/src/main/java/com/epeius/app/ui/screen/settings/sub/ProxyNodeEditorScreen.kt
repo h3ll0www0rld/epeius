@@ -65,7 +65,8 @@ fun ProxyNodeEditorScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    val canSave = draft.name.isNotBlank() && draft.server.isNotBlank() && draft.port in 1..65535
+    val portValid = draft.port in 1..65535 || (draft.type == "mieru" && draft.mieru.portRange.isNotBlank())
+    val canSave = draft.name.isNotBlank() && draft.server.isNotBlank() && portValid
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
 
     Scaffold(
@@ -137,9 +138,9 @@ fun ProxyNodeEditorScreen(
                     "vmess" -> add("uuid")
                     "tuic" -> { add("uuid"); add("password") }
                     "ss" -> { add("cipher"); add("password") }
-                    "wireguard" -> { add("privateKey"); add("publicKey") }
-                    "socks5", "http", "naive" -> { add("username"); add("password") }
-                    "sudoku" -> Unit
+                    "wireguard", "masque" -> { add("privateKey"); add("publicKey") }
+                    "socks5", "http", "naive", "mieru", "shadowquic", "trusttunnel" -> { add("username"); add("password") }
+                    "sudoku", "snell", "ssh" -> Unit
                     else -> add("password")
                 }
                 if (draft.type == "vmess") add("cipher")
@@ -175,6 +176,13 @@ fun ProxyNodeEditorScreen(
                     onText = { activeText = it }
                 )
             }
+            extraProtocolNodeSections(
+                draft = draft,
+                onDraftChange = { draft = it },
+                onChoice = { activeChoice = it },
+                onText = { activeText = it },
+                onSpecial = { activeSpecial = it }
+            )
 
             if (draft.type == "ss") {
                 val ssKeys = buildList {
@@ -189,10 +197,10 @@ fun ProxyNodeEditorScreen(
                 }
             }
 
-            val alwaysTls = draft.type in setOf("trojan", "hysteria2", "tuic")
+            val alwaysTls = draft.type in setOf("trojan", "hysteria2", "tuic", "anytls", "trusttunnel")
             val tlsActive = alwaysTls || draft.tls
             val tlsKeys = buildList {
-                if (draft.type !in setOf("wireguard", "ss", "sudoku", "naive")) {
+                if (draft.type !in setOf("wireguard", "ss", "sudoku", "naive", "mieru", "snell", "ssh", "shadowquic", "masque")) {
                     if (!alwaysTls) add("tls")
                     if (tlsActive && draft.type !in setOf("socks5", "http")) {
                         add("sni"); add("skipCertVerify"); add("alpn"); add("clientFingerprint")
@@ -297,6 +305,16 @@ fun ProxyNodeEditorScreen(
         onDismissSpecial = { activeSpecial = null }
     )
     SudokuNaiveNodeDialogs(
+        draft = draft,
+        activeChoice = activeChoice,
+        activeText = activeText,
+        activeSpecial = activeSpecial,
+        onDraftChange = { draft = it },
+        onDismissChoice = { activeChoice = null },
+        onDismissText = { activeText = null },
+        onDismissSpecial = { activeSpecial = null }
+    )
+    ExtraProtocolNodeDialogs(
         draft = draft,
         activeChoice = activeChoice,
         activeText = activeText,

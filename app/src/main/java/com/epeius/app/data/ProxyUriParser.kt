@@ -271,11 +271,11 @@ object ProxyUriParser {
 
     private fun parseNaive(text: String, schemeProtocol: String): ProxyNodeConfig? {
         val u = parseGenericUri(text) ?: return null
-        val defaultPort = if (schemeProtocol == "http") 80 else 443
-        val port = u.port?.takeIf { it in 1..65535 } ?: defaultPort
-        val parts = u.userInfo.split(":", limit = 2)
         val proto = u.params["protocol"]?.lowercase()?.takeIf { it in setOf("https", "quic", "http") }
             ?: schemeProtocol
+        val defaultPort = if (proto == "http") 80 else 443
+        val port = u.port?.takeIf { it in 1..65535 } ?: defaultPort
+        val parts = u.userInfo.split(":", limit = 2)
         val uotRaw = u.params["udp-over-tcp"] ?: u.params["uot"]
         val uot = uotRaw.equals("true", true) || uotRaw == "1"
         val uotVer = u.params["udp-over-tcp-version"]?.toIntOrNull()?.takeIf { it == 1 || it == 2 } ?: 0

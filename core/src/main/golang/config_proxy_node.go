@@ -32,12 +32,29 @@ func readProxyNodeFromYaml(item *yaml.Node) ProxyNodeConfigJson {
 		ObfsPassword:      nodeStr(item, "obfs-password", ""),
 		Plugin:            nodeStr(item, "plugin", ""),
 		PluginOpts:        nodeOrderedStrMap(item, "plugin-opts"),
-		Sudoku:            SudokuOptionsJson{CustomTables: []string{}, HTTPMask: SudokuHTTPMaskJson{Enable: true}},
+		Sudoku:            SudokuOptionsJson{CustomTables: []string{}, EnablePureDownlink: true, HTTPMask: SudokuHTTPMaskJson{Enable: true}},
+		Ssh:               SshOptionsJson{HostKey: []string{}, HostKeyAlgorithms: []string{}},
+		Masque:            MasqueOptionsJson{Dns: []string{}},
 	}
-	if strings.EqualFold(node.Type, "sudoku") {
+	switch strings.ToLower(node.Type) {
+	case "sudoku":
 		node.Sudoku = readSudokuOpts(item)
-	} else if strings.EqualFold(node.Type, "naive") {
+	case "naive":
 		node.Naive = readNaiveOpts(item)
+	case "anytls":
+		node.AnyTLS = readAnyTLSOpts(item)
+	case "mieru":
+		node.Mieru = readMieruOpts(item)
+	case "snell":
+		node.Snell = readSnellOpts(item)
+	case "ssh":
+		node.Ssh = readSshOpts(item)
+	case "shadowquic":
+		node.ShadowQuic = readShadowQuicOpts(item)
+	case "trusttunnel":
+		node.TrustTunnel = readTrustTunnelOpts(item)
+	case "masque":
+		node.Masque = readMasqueOpts(item)
 	}
 	if ro := derefAlias(mapGet(item, "reality-opts")); ro != nil && ro.Kind == yaml.MappingNode {
 		node.RealityPublicKey = nodeStr(ro, "public-key", "")
@@ -270,6 +287,20 @@ func applyProxyNodeToYaml(entry *yaml.Node, p ProxyNodeConfigJson) {
 		applySudokuOpts(entry, p.Sudoku)
 	case "naive":
 		applyNaiveOpts(entry, p)
+	case "anytls":
+		applyAnyTLSOpts(entry, p)
+	case "mieru":
+		applyMieruOpts(entry, p)
+	case "snell":
+		applySnellOpts(entry, p)
+	case "ssh":
+		applySshOpts(entry, p)
+	case "shadowquic":
+		applyShadowQuicOpts(entry, p)
+	case "trusttunnel":
+		applyTrustTunnelOpts(entry, p)
+	case "masque":
+		applyMasqueOpts(entry, p)
 	default:
 		setOptStr(entry, "username", p.Username)
 		setOptStr(entry, "password", p.Password)
